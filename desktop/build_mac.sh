@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 
 VENV=".venv"
 SPEC="desktop/urudub.spec"
-DIST="desktop/dist"
+DIST="dist"
 
 echo "=== Building NexaDub for macOS ==="
 
@@ -16,7 +16,7 @@ if [ -d "$VENV" ]; then
 fi
 
 # Clean previous builds
-rm -rf "$DIST" desktop/build
+rm -rf "$DIST" build
 
 # Build with PyInstaller
 "$VENV/bin/pyinstaller" --clean --noconfirm "$SPEC"
