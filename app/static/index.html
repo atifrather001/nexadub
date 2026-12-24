@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NexaDub — Dub any video into Urdu</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎙️</text></svg>" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="hero">
+      <div class="hero-content">
+        <img src="/static/assets/nexa_logo.svg" alt="NexaDub logo" class="logo" />
+        <div class="hero-text">
+          <h1>NexaDub <span>Dub</span></h1>
+          <p class="tagline">Paste a YouTube link or select a local file to dub into Urdu.</p>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button type="button" id="btn_settings" class="cta secondary small" title="Settings">⚙️ Settings</button>
+        <button type="button" id="btn_about" class="cta secondary small" title="About">ℹ️ About</button>
+      </div>
+    </header>
+
+    <main class="grid">
+      <section class="card form-card">
+        <form id="dub-form">
+          <label class="field">
+            <span class="field-label">Video URL or local file</span>
+            <div class="with-button">
+              <input type="text" id="url" name="url" placeholder="https://www.youtube.com/watch?v=… or /path/to/video.mp4" />
+              <button type="button" id="select_file" class="cta secondary small" title="Select local video/audio file">📁 Select File</button>
+            </div>
+          </label>
+
+          <div class="row">
+            <label class="field">
+              <span class="field-label">Urdu voice</span>
+              <div class="with-button">
+                <select id="voice">
+                  <option value="ur-PK-UzmaNeural" selected>Uzma — Female (Pakistan)</option>
+                  <option value="ur-PK-AsadNeural">Asad — Male (Pakistan)</option>
+                  <option value="ur-IN-GulNeural">Gul — Female (India)</option>
+                  <option value="ur-IN-SalmanNeural">Salman — Male (India)</option>
+                </select>
+                <button type="button" id="listen" class="cta secondary small" title="Hear a sample">▶ Listen</button>
+              </div>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Speech model</span>
+              <select id="model">
+                <option value="tiny">Tiny (fastest)</option>
+                <option value="base">Base</option>
+                <option value="small" selected>Small (recommended)</option>
+                <option value="medium">Medium</option>
+                <option value="large-v3">Large v3 (best)</option>
+                <option value="large-v3-turbo">Large v3 Turbo (faster)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="row">
+            <label class="field">
+              <span class="field-label">Translation</span>
+              <select id="backend">
+                <option value="auto" selected>Auto (Ollama → OpenAI → Google)</option>
+                <option value="openai">OpenAI-compatible (best quality)</option>
+                <option value="ollama">Ollama (local, free)</option>
+                <option value="google">Google (free)</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span class="field-label">Source language</span>
+              <select id="source_lang">
+                <option value="">Auto-detect</option>
+                <option value="en">English</option>
+                <option value="hi">Hindi</option>
+                <option value="ur">Urdu</option>
+                <option value="ar">Arabic</option>
+                <option value="fa">Persian</option>
+                <option value="tr">Turkish</option>
+                <option value="zh">Chinese</option>
+                <option value="es">Spanish</option>
+                <option value="fr">French</option>
+                <option value="de">German</option>
+                <option value="ru">Russian</option>
+                <option value="pt">Portuguese</option>
+              </select>
+            </label>
+          </div>
+
+          <details class="advanced">
+            <summary>OpenAI-compatible translation settings</summary>
+            <label class="field">
+              <span class="field-label">API key</span>
+              <input type="password" id="openai_api_key" placeholder="sk-…" autocomplete="off" />
+            </label>
+            <div class="row">
+              <label class="field">
+                <span class="field-label">Base URL</span>
+                <input type="text" id="openai_base_url" placeholder="https://api.openai.com/v1" />
+              </label>
+              <label class="field">
+                <span class="field-label">Model</span>
+                <input type="text" id="openai_model" placeholder="gpt-4o-mini" />
+              </label>
+            </div>
+            <label class="check"><input type="checkbox" id="remember_key" checked /> Remember this key in this browser (localStorage)</label>
+            <p class="hint">Used when Translation is “OpenAI-compatible” or “Auto”. The key goes only to your local server; with “Remember” ticked it is kept in this browser's localStorage so you don't have to retype it. For a local model (e.g. Ollama) use base URL http://localhost:11434/v1, any key, and your model name.</p>
+          </details>
+
+          <details class="advanced">
+            <summary>Subtitles, alignment &amp; quality options</summary>
+            <div class="row">
+              <label class="field">
+                <span class="field-label">Workflow</span>
+                <select id="mode">
+                  <option value="dub" selected>Full dubbing (transcribe → translate → voice → video)</option>
+                  <option value="subtitles">Subtitles only (transcribe → translate → SRT)</option>
+                </select>
+              </label>
+              <label class="field">
+                <span class="field-label">Subtitles in video</span>
+                <select id="subtitle_mode">
+                  <option value="none" selected>None (dubbed audio only)</option>
+                  <option value="soft">Soft subtitles (toggle-able track)</option>
+                  <option value="hard">Hard subtitles (burned in)</option>
+                  <option value="soft_bilingual">Soft bilingual (Urdu + source)</option>
+                  <option value="hard_bilingual">Hard bilingual (Urdu + source)</option>
+                </select>
+              </label>
+            </div>
+            <div class="checks">
+              <label class="check"><input type="checkbox" id="tts_speedup" checked /> TTS speedup — fit long clips to their timeline slot</label>
+              <label class="check"><input type="checkbox" id="llm_correct" /> LLM proofread — extra pass to polish the Urdu (OpenAI backend)</label>
+              <label class="check"><input type="checkbox" id="use_mlx" checked /> Use MLX Whisper on Apple Silicon (Mac Studio)</label>
+            </div>
+            <label class="field">
+              <span class="field-label">Ollama base URL</span>
+              <input type="text" id="ollama_base_url" placeholder="http://localhost:11434" />
+            </label>
+            <label class="field">
+              <span class="field-label">Ollama model</span>
+              <input type="text" id="ollama_model" placeholder="qwen2.5:7b" />
+            </label>
+            <label class="field">
+              <span class="field-label">Glossary — one per line, “source term = Urdu wording”</span>
+              <textarea id="glossary" rows="2" placeholder="Ahmed Salman = احمد سلمان"></textarea>
+            </label>
+            <label class="field">
+              <span class="field-label">Proxy for downloads (optional)</span>
+              <input type="text" id="proxy" placeholder="http://host:port" />
+            </label>
+            <p class="hint">SRT files (Urdu, bilingual, source) are always generated. Soft subtitles add a toggle-able track; hard subtitles are burned into the picture. TTS speedup shortens clips that spill past the next segment.</p>
+          </details>
+
+          <div class="row">
+            <label class="field">
+              <span class="field-label">Video quality</span>
+              <select id="max_height">
+                <option value="360">360p</option>
+                <option value="480">480p</option>
+                <option value="720" selected>720p (recommended)</option>
+                <option value="1080">1080p</option>
+              </select>
+            </label>
+
+            <label class="field">
+              <span class="field-label">TTS engine</span>
+              <select id="tts_backend">
+                <option value="edge" selected>Edge (neural, recommended)</option>
+                <option value="gtts">Google TTS</option>
+              </select>
+            </label>
+          </div>
+
+          <button type="submit" id="submit" class="cta">Start dubbing</button>
+          <p class="hint">First run downloads the Whisper model — this can take a few minutes.</p>
+        </form>
+      </section>
+
+      <section class="card progress-card">
+        <div id="idle" class="idle">
+          <div class="idle-icon">🎬</div>
+          <p>Your progress will appear here.</p>
+          <p class="muted">Download → Transcribe → Translate → Speak → Merge</p>
+        </div>
+
+        <div id="progress" class="hidden">
+          <div class="bar"><div id="bar-fill"></div></div>
+          <div id="status-text" class="status-text">Starting…</div>
+
+          <ol id="stages" class="stages">
+            <li data-stage="download">Download video</li>
+            <li data-stage="extract">Extract audio</li>
+            <li data-stage="transcribe">Transcribe speech</li>
+            <li data-stage="translate">Translate to Urdu</li>
+            <li data-stage="tts">Generate voice</li>
+            <li data-stage="assemble">Assemble track</li>
+            <li data-stage="mux">Merge video</li>
+          </ol>
+
+          <div id="log" class="log"></div>
+        </div>
+
+        <div id="error" class="error hidden"></div>
+      </section>
+
+      <section id="result" class="card result-card hidden">
+        <h2 id="result-title">✅ Dubbing complete</h2>
+        <video id="player" controls playsinline></video>
+        <a id="download" class="cta secondary" href="#">⬇ Download dubbed video</a>
+        <div class="subtitle-links">
+          <a id="srt-target" class="cta secondary small" href="#">⬇ Urdu subtitles (.srt)</a>
+          <a id="srt-bilingual" class="cta secondary small" href="#">⬇ Bilingual subtitles (.srt)</a>
+          <a id="srt-source" class="cta secondary small" href="#">⬇ Source subtitles (.srt)</a>
+        </div>
+      </section>
+
+      <section class="card history-card">
+        <h2 class="section-title">Recent dubs</h2>
+        <div id="history" class="history">
+          <p class="muted">No completed dubs yet.</p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="foot">
+      <p>Only dub content you have the rights to. Works with YouTube and 1000+ sites via yt-dlp.</p>
+      <p class="foot-copyright">© 2024 NexaDub. All rights reserved.</p>
+    </footer>
+  </div>
+
+  <!-- About Modal -->
+  <dialog id="about_dialog" class="modal">
+    <div class="modal-content">
+      <div class="about-header">
+        <img src="/static/assets/nexa_logo.svg" alt="NexaDub logo" class="about-logo" />
+        <div class="about-title">
+          <h2>NexaDub</h2>
+          <p class="about-version">Version 2.0.0</p>
+        </div>
+      </div>
+      <div class="about-body">
+        <p class="about-description">Dub any video into Urdu — automatically.</p>
+        <p class="about-description">Transcribe speech, translate to Urdu, generate natural Urdu speech, and merge it back onto the video.</p>
+        <hr class="about-divider" />
+        <div class="about-details">
+          <p><strong>Built with:</strong> FastAPI, pywebview, faster-whisper, MLX Whisper, edge-tts, yt-dlp</p>
+          <p><strong>Inspired by:</strong> PyVideoTrans</p>
+          <p><strong>Platform:</strong> macOS, Windows, Linux</p>
+        </div>
+        <hr class="about-divider" />
+        <p class="about-copyright">© 2024 NexaDub. All rights reserved.</p>
+      </div>
+      <div class="about-footer">
+        <button id="btn_about_close" class="cta secondary">Close</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Settings Modal -->
+  <dialog id="settings_dialog" class="modal">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2>Settings</h2>
+        <button id="btn_settings_close" class="cta secondary small">✕</button>
+      </div>
+      <div class="modal-body">
+        <label class="field">
+          <span class="field-label">Output directory</span>
+          <input type="text" id="setting_output_dir" placeholder="~/Library/Application Support/NexaDub/output" readonly />
+        </label>
+        <label class="field">
+          <span class="field-label">Default Whisper model</span>
+          <select id="setting_whisper_model">
+            <option value="tiny">Tiny (fastest)</option>
+            <option value="base">Base</option>
+            <option value="small">Small</option>
+            <option value="medium">Medium</option>
+            <option value="large-v3">Large v3</option>
+            <option value="large-v3-turbo">Large v3 Turbo</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Default translation backend</span>
+          <select id="setting_translation_backend">
+            <option value="auto">Auto (Ollama → OpenAI → Google)</option>
+            <option value="openai">OpenAI-compatible</option>
+            <option value="ollama">Ollama (local)</option>
+            <option value="google">Google (free)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Ollama base URL</span>
+          <input type="text" id="setting_ollama_base_url" placeholder="http://localhost:11434" />
+        </label>
+        <label class="field">
+          <span class="field-label">Ollama model</span>
+          <input type="text" id="setting_ollama_model" placeholder="qwen2.5:7b" />
+        </label>
+        <label class="field">
+          <span class="field-label">TTS backend</span>
+          <select id="setting_tts_backend">
+            <option value="edge">Edge (neural, recommended)</option>
+            <option value="gtts">Google TTS</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">Default Urdu voice</span>
+          <select id="setting_tts_voice">
+            <option value="ur-PK-UzmaNeural">Uzma — Female (Pakistan)</option>
+            <option value="ur-PK-AsadNeural">Asad — Male (Pakistan)</option>
+            <option value="ur-IN-GulNeural">Gul — Female (India)</option>
+            <option value="ur-IN-SalmanNeural">Salman — Male (India)</option>
+          </select>
+        </label>
+        <label class="field">
+          <span class="field-label">TTS rate</span>
+          <input type="text" id="setting_tts_rate" placeholder="+0%" />
+        </label>
+        <label class="field">
+          <span class="field-label">TTS volume</span>
+          <input type="text" id="setting_tts_volume" placeholder="+0%" />
+        </label>
+        <label class="field">
+          <span class="field-label">Glossary (one per line)</span>
+          <textarea id="setting_glossary" rows="4" placeholder="Ahmed Salman = احمد سلمان"></textarea>
+        </label>
+        <label class="field">
+          <span class="field-label">Proxy for downloads</span>
+          <input type="text" id="setting_proxy" placeholder="http://host:port" />
+        </label>
+        <label class="field">
+          <span class="field-label">Max video height</span>
+          <select id="setting_max_height">
+            <option value="360">360p</option>
+            <option value="480">480p</option>
+            <option value="720">720p</option>
+            <option value="1080">1080p</option>
+          </select>
+        </label>
+        <div class="checks">
+          <label class="check"><input type="checkbox" id="setting_use_mlx" /> Use MLX Whisper on Apple Silicon</label>
+          <label class="check"><input type="checkbox" id="setting_tts_speedup" /> TTS speedup</label>
+          <label class="check"><input type="checkbox" id="setting_llm_correct" /> LLM proofread</label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btn_settings_cancel" class="cta secondary">Cancel</button>
+        <button id="btn_settings_save" class="cta">Save</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

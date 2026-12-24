@@ -1,0 +1,249 @@
+# 🎙️ NexaDub
+
+Dub YouTube videos — or anything on the **1000+ sites supported by [yt-dlp]** —
+into **Urdu**, automatically. Paste a link (or select a local file in the desktop app),
+and the app downloads the video, transcribes the speech, translates it into Urdu,
+generates natural Urdu speech, and merges it back onto the video.
+
+![pipeline](https://img.shields.io/badge/pipeline-download%20%E2%86%92%20transcribe%20%E2%86%92%20translate%20%E2%86%92%20TTS%20%E2%86%92%20mux-4f8cff)
+
+<div align="center">
+  <img src="desktop/assets/nexa_logo.svg" alt="NexaDub logo" width="120" />
+</div>
+
+## How it works
+
+| Stage | Tool | Notes |
+|-------|------|-------|
+| Download | [yt-dlp] | YouTube + 1000+ platforms |
+| Extract audio | ffmpeg | 16 kHz mono WAV |
+| Transcribe | [faster-whisper] / [mlx-whisper] | Local & offline, with timestamps |
+| Translate | OpenAI-compatible API **or** Ollama **or** Google | OpenAI gives noticeably better Urdu |
+| Speech | [edge-tts] | Free Microsoft neural Urdu voices |
+| Merge | ffmpeg | Replaces the audio track, keeps video |
+
+The dubbed narration is placed at the original speech timestamps so it stays
+roughly in sync with the action. Lip-sync is approximate — that is inherent to
+any automatic dubbing tool.
+
+## v2: PyVideoTrans-style workflow options
+
+Inspired by [PyVideoTrans](https://github.com/jianchang512/pyvideotrans) (GPL-3.0;
+feature study only — code here is our own):
+
+- **Workflow**: full dubbing, or **subtitles only** (transcribe + translate → SRT)
+- **Subtitle embed**: none / **soft** (toggle-able track) / **hard** (burned in via
+  libass + bundled Noto Nastaliq Urdu) / **bilingual** soft or hard
+- **Always-generated SRTs**: Urdu, bilingual and source subtitle downloads
+- **LLM proofread** pass (OpenAI backend) + **Glossary** for names/terms
+- **TTS speedup** (fit long clips to their timeline slot) and a new
+  timeline-accurate assembly that works for any number of segments
+- **▶ Listen** voice preview, more Whisper models (`large-v3-turbo`), download proxy
+
+See **[FEATURES.md](FEATURES.md)** for the full feature matrix and what was not ported.
+
+## Requirements
+
+- **Python 3.10+**
+- **ffmpeg** (system package):
+  - macOS: `brew install ffmpeg`
+  - Debian/Ubuntu: `sudo apt install ffmpeg`
+  - Windows: `winget install Gyan.FFmpeg`
+
+## Run it (web server)
+
+```bash
+cd urdu-dub
+./run.sh
+```
+
+Then open **http://127.0.0.1:8000**.
+
+The first job downloads the Whisper model (a few hundred MB) — subsequent runs
+are fast.
+
+> `run.sh` creates a virtualenv and installs dependencies for you. To run
+> manually: `pip install -r requirements.txt && uvicorn app.main:app`.
+
+## Docker (e.g. on an OpenMediaVault server)
+
+```bash
+cd urdu-dub
+docker compose up -d --build
+```
+
+Then open **http://<server-ip>:8088**. Data (dubs, caches, Whisper models)
+persists in `./data`. Configure model size etc. in `docker-compose.yml`.
+
+Full walkthrough for OMV — copying the project, Compose plugin steps, reverse
+proxy, storage, LLM/Ollama via Docker — see **[DOCKER.md](DOCKER.md)**.
+
+## Desktop app (Mac Studio / Windows)
+
+The desktop app wraps the same FastAPI engine in a native window (pywebview) and
+adds Mac Studio–specific features:
+
+| Feature | Desktop | OMV web |
+|---|---|---|
+| Local file input (file picker dialog) | ✅ | ❌ URL only |
+| MLX Whisper (Apple Silicon GPU) | ✅ | ❌ CPU only |
+| Ollama local LLM translation (free, offline) | ✅ | ❌ OpenAI / Google only |
+| No auth required | ✅ | Basic Auth optional |
+| Data stored in `~/Library/Application Support/NexaDub` | ✅ | `./data` |
+| Batch / folder processing | ❌ (one file per job) | ❌ (one URL per job) |
+
+### Build and run (Mac Studio)
+
+```bash
+cd urdu-dub
+./desktop/build_mac.sh
+open desktop/dist/NexaDub.app
+```
+
+Or run from source:
+
+```bash
+cd urdu-dub
+.venv/bin/python desktop/run.py
+```
+
+### Windows (via GitHub Actions)
+
+Windows `.exe` builds are produced automatically by
+`.github/workflows/build-windows.yml` on every push to `main`. Download the
+`nexa-dub-windows.zip` artifact from the Actions tab.
+
+### Desktop environment variables
+
+Create a `.env` file in `urdu-dub/` to set defaults:
+
+```
+# Whisper
+WHISPER_BACKEND=mlx          # mlx (Apple Silicon) / faster-whisper / auto
+WHISPER_MODEL=small          # small / medium / large-v3 / large-v3-turbo
+
+# Translation
+TRANSLATION_BACKEND=auto     # auto (Ollama → OpenAI → Google) / ollama / openai / google
+OLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=qwen2.5:7b
+OPENAI_API_KEY=sk-…          # optional, for OpenAI backend
+OPENAI_MODEL=gpt-4o-mini
+
+# Auth (optional HTTP Basic Auth)
+AUTH_USER=atif
+AUTH_PASSWORD=your-password
+
+# TTS
+TTS_BACKEND=edge             # edge / gtts
+URDU_TTS_VOICE=ur-PK-UzmaNeural
+```
+
+## Optional: better translation
+
+By default the app uses **Google Translate** (free). For a noticeably more
+natural Urdu dub, use an LLM. Easiest is the UI: expand
+**"OpenAI-compatible translation settings"**, paste a key, and pick
+*OpenAI-compatible* (or *Auto*). The key is only sent to your local server
+and is not stored.
+
+Or set it as an environment variable before starting:
+
+```bash
+export OPENAI_API_KEY="sk-…"
+# optionally point at any compatible endpoint:
+export OPENAI_BASE_URL="https://api.openai.com/v1"
+export OPENAI_MODEL="gpt-4o-mini"
+./run.sh
+```
+
+You can also pick the backend per-job in the UI.
+
+## Urdu voices
+
+| Voice | Description |
+|-------|-------------|
+| `ur-PK-UzmaNeural` | Uzma — Female (Pakistan) *(default)* |
+| `ur-PK-AsadNeural` | Asad — Male (Pakistan) |
+| `ur-IN-GulNeural` | Gul — Female (India) |
+| `ur-IN-SalmanNeural` | Salman — Male (India) |
+
+## Configuration
+
+All settings are environment variables (see `app/config.py` and `desktop/config.py`):
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `WHISPER_MODEL` | `small` | `tiny` / `base` / `small` / `medium` / `large-v3` / `large-v3-turbo` |
+| `WHISPER_BACKEND` | `auto` | `auto` / `mlx` (Apple Silicon) / `faster-whisper` |
+| `MAX_HEIGHT` | `720` | Cap on downloaded resolution |
+| `MAX_DURATION_SECONDS` | `0` | Refuse videos longer than this (0 = unlimited) |
+| `TRANSLATION_BACKEND` | `auto` | `auto` / `openai` / `ollama` / `google` |
+| `OPENAI_API_KEY` | — | Enables OpenAI translation |
+| `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
+| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model name |
+| `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
+| `OLLAMA_MODEL` | `qwen2.5:7b` | Ollama model name |
+| `URDU_TTS_VOICE` | `ur-PK-UzmaNeural` | Default voice |
+| `TTS_BACKEND` | `edge` | `edge` / `gtts` |
+| `OUTPUT_DIR` | `output` | Where finished files are written |
+| `AUTH_USER` | — | HTTP Basic Auth username (desktop only) |
+| `AUTH_PASSWORD` | — | HTTP Basic Auth password (desktop only) |
+
+## Project layout
+
+```
+urdu-dub/
+├── app/
+│   ├── main.py          # FastAPI server + SSE progress
+│   ├── pipeline.py      # end-to-end orchestration
+│   ├── download.py      # yt-dlp downloader
+│   ├── media.py         # ffmpeg helpers
+│   ├── transcribe.py    # faster-whisper
+│   ├── translate.py     # OpenAI / Google translation
+│   ├── tts.py           # edge-tts / gTTS
+│   ├── config.py        # environment configuration
+│   ├── jobs.py          # in-memory job + event manager
+│   └── static/          # web UI
+├── desktop/
+│   ├── run.py           # desktop entry point (FastAPI + pywebview)
+│   ├── app.py           # desktop FastAPI app (local files, MLX, Ollama)
+│   ├── api.py           # desktop file dialog API (macOS AppleScript)
+│   ├── config.py        # desktop configuration (app support dirs)
+│   ├── models.py        # MLX Whisper + Ollama translation
+│   ├── fileio.py        # local file handling
+│   ├── urudub.spec      # PyInstaller spec for .app / .exe
+│   ├── build_mac.sh     # macOS build script
+│   ├── assets/
+│   │   └── nexa_logo.svg # NexaDub logo
+│   └── __init__.py
+├── requirements.txt
+├── run.sh
+├── Dockerfile           # container image (Python 3.12 + ffmpeg)
+├── docker-compose.yml   # one-service compose for servers (port 8088)
+├── DOCKER.md            # OpenMediaVault deployment guide
+├── FEATURES.md          # PyVideoTrans feature parity matrix
+├── .env                 # local config (AUTH_USER, AUTH_PASSWORD, OPENAI_API_KEY, etc.)
+└── data/                # docker volumes: output/ + models/
+```
+
+## Limitations & notes
+
+- **Lip-sync is approximate.** The audio follows the original segment timing,
+  but a true visual dub requires manual editing.
+- **Long videos** (very many segments) use a concatenation fallback that does
+  not preserve inter-segment pauses as precisely.
+- Free Google translation is subject to rate limits on very long videos.
+- **Legal:** only dub content you own or are licensed to modify. Respect each
+  platform's terms of service.
+
+## Copyright
+
+© 2024 NexaDub. All rights reserved.
+
+[yt-dlp]: https://github.com/yt-dlp/yt-dlp
+[faster-whisper]: https://github.com/SYSTRAN/faster-whisper
+[edge-tts]: https://github.com/rany2/edge-tts
+[mlx-whisper]: https://github.com/ml-explore/mlx-whisper
+[ollama]: https://ollama.ai
+[pywebview]: https://github.com/r0x0r/pywebview
+[PyInstaller]: https://pyinstaller.org/en/stable/

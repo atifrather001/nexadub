@@ -1,0 +1,38 @@
+# Urdu Dub — Docker Compose for a home server (e.g. OpenMediaVault)
+#
+#   docker compose up -d --build
+#   open http://<server-ip>:8088
+#
+# Data lives in ./data on the host:
+#   ./data/output  -> finished dubs, history, caches
+#   ./data/models  -> downloaded Whisper models
+services:
+  urdu-dub:
+    build: .
+    image: urdu-dub:latest
+    container_name: urdu-dub
+    restart: unless-stopped
+    ports:
+      - "8088:8000"          # host port 8088 -> container 8000
+    environment:
+      WHISPER_MODEL: small   # tiny / base / small / medium / large-v3
+      WHISPER_DEVICE: cpu
+      WHISPER_COMPUTE: int8
+      MAX_HEIGHT: "720"
+      TZ: America/Toronto
+      # Optional HTTP Basic Auth — set in a .env file next to this compose file
+      AUTH_USER: "${AUTH_USER:-}"
+      AUTH_PASSWORD: "${AUTH_PASSWORD:-}"
+      # Optional: put OPENAI_API_KEY (and friends) in a .env file next to this
+      # compose file to make the OpenAI translation default for everyone.
+      OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
+      OPENAI_BASE_URL: "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
+    volumes:
+      - ./data/output:/app/output   # dubs, history, caches (persistent)
+      - ./data/models:/models       # Whisper model cache (persistent)
+    # If Ollama runs on the host (for LLM translation via http://host.docker.internal:11434/v1):
+    # extra_hosts:
+    #   - "host.docker.internal:host-gateway"
+    # Optional: cap resources if the NAS is small
+    # mem_limit: 6g

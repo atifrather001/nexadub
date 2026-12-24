@@ -1,0 +1,390 @@
+"use strict";
+
+const form = document.getElementById("dub-form");
+const submitBtn = document.getElementById("submit");
+const idle = document.getElementById("idle");
+const progressBox = document.getElementById("progress");
+const barFill = document.getElementById("bar-fill");
+const statusText = document.getElementById("status-text");
+const stages = document.getElementById("stages");
+const logEl = document.getElementById("log");
+const errorEl = document.getElementById("error");
+const resultBox = document.getElementById("result");
+const player = document.getElementById("player");
+const downloadLink = document.getElementById("download");
+
+let currentJob = null;
+const KEY_STORAGE = "urduDub.openaiKey";
+
+// Detect if running inside pywebview desktop
+let useDesktopApi = false;
+try {
+  if (window.pywebview && window.pywebview.api) {
+    useDesktopApi = true;
+  }
+} catch (err) {
+  /* not in pywebview */
+}
+
+// Restore saved OpenAI key as you type (only when "remember" is ticked)
+try {
+  const savedKey = localStorage.getItem(KEY_STORAGE);
+  if (savedKey) document.getElementById("openai_api_key").value = savedKey;
+} catch (err) {
+  /* localStorage may be unavailable */
+}
+
+try {
+  const keyFieldEl = document.getElementById("openai_api_key");
+  const rememberEl = document.getElementById("remember_key");
+  const persistKey = () => {
+    if (rememberEl.checked && keyFieldEl.value.trim()) {
+      localStorage.setItem(KEY_STORAGE, keyFieldEl.value.trim());
+    } else {
+      localStorage.removeItem(KEY_STORAGE);
+    }
+  };
+  keyFieldEl.addEventListener("input", persistKey);
+  rememberEl.addEventListener("change", persistKey);
+} catch (err) {
+  /* localStorage may be unavailable */
+}
+
+function formatSize(bytes) {
+  if (!bytes) return "—";
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
+}
+
+async function loadHistory() {
+  const historyEl = document.getElementById("history");
+  if (!historyEl) return;
+  try {
+    const resp = await fetch("/api/jobs");
+    const data = await resp.json();
+    const jobs = data.jobs || [];
+    if (!jobs.length) {
+      historyEl.innerHTML = '<p class="muted">No completed dubs yet.</p>';
+      return;
+    }
+    historyEl.innerHTML = "";
+    for (const job of jobs) {
+      const row = document.createElement("div");
+      row.className = "history-row";
+
+      const meta = document.createElement("div");
+      meta.className = "history-meta";
+      const titleEl = document.createElement("div");
+      titleEl.className = "history-title";
+      titleEl.textContent = job.title || "Dubbed video";
+      const subEl = document.createElement("div");
+      subEl.className = "muted";
+      const when = job.created_at ? new Date(job.created_at * 1000).toLocaleString() : "";
+      subEl.textContent = `${formatSize(job.size)}${when ? " · " + when : ""}`;
+      meta.append(titleEl, subEl);
+
+      const link = document.createElement("a");
+      link.className = "cta small";
+      link.href = `/api/download/${job.job_id}`;
+      link.setAttribute("download", `dubbed_${job.job_id}.mp4`);
+      link.textContent = "⬇ Download";
+
+      row.append(meta, link);
+      historyEl.appendChild(row);
+    }
+  } catch (err) {
+    /* history is optional */
+  }
+}
+
+function setStage(stage, status) {
+  const li = stages.querySelector(`li[data-stage="${stage}"]`);
+  if (!li) return;
+  li.classList.remove("active", "done");
+  if (status === "active") li.classList.add("active");
+  else if (status === "done") li.classList.add("done");
+}
+
+function logLine(text) {
+  const div = document.createElement("div");
+  div.textContent = text;
+  logEl.appendChild(div);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+
+function handleEvent(ev) {
+  const type = ev.type;
+  if (type === "stage") {
+    idle.classList.add("hidden");
+    progressBox.classList.remove("hidden");
+    setStage(ev.stage, ev.status);
+    if (ev.message) statusText.textContent = ev.message;
+    logLine(`[${ev.stage}] ${ev.message}`);
+  } else if (type === "progress") {
+    const pct = Math.round((ev.percent || 0) * 100);
+    barFill.style.width = `${pct}%`;
+    if (ev.message) statusText.textContent = `${ev.message}… ${pct}%`;
+  } else if (type === "info") {
+    logLine(`ℹ ${ev.message}`);
+  } else if (type === "done") {
+    barFill.style.width = "100%";
+    statusText.textContent = ev.message || "Dubbing complete";
+    setStage("mux", "done");
+    resultBox.classList.remove("hidden");
+    const subOnly = ev.mode === "subtitles";
+    const resultTitle = document.getElementById("result-title");
+    resultTitle.textContent = subOnly ? "✅ Subtitles ready" : "✅ Dubbing complete";
+    if (subOnly) {
+      player.classList.add("hidden");
+      player.removeAttribute("src");
+      downloadLink.classList.add("hidden");
+    } else {
+      player.classList.remove("hidden");
+      player.src = `/api/download/${currentJob}`;
+      downloadLink.classList.remove("hidden");
+      downloadLink.href = `/api/download/${currentJob}`;
+      downloadLink.setAttribute("download", `dubbed_${currentJob}.mp4`);
+      downloadLink.textContent = "⬇ Download dubbed video";
+    }
+    for (const [id, kind, label] of [
+      ["srt-target", "target", "⬇ Urdu subtitles (.srt)"],
+      ["srt-bilingual", "bilingual", "⬇ Bilingual subtitles (.srt)"],
+      ["srt-source", "source", "⬇ Source subtitles (.srt)"],
+    ]) {
+      const link = document.getElementById(id);
+      link.href = `/api/subtitles/${currentJob}?kind=${kind}`;
+      link.setAttribute("download", `${kind}_${currentJob}.srt`);
+      link.textContent = label;
+      link.classList.remove("hidden");
+    }
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Start dubbing";
+    loadHistory();
+  } else if (type === "error") {
+    errorEl.textContent = `Error: ${ev.message}`;
+    errorEl.classList.remove("hidden");
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Start dubbing";
+    const active = stages.querySelector("li.active");
+    if (active) active.classList.remove("active");
+  }
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const urlInput = document.getElementById("url").value.trim();
+  const url = urlInput.startsWith("http") ? urlInput : "";
+  const local_file = urlInput.startsWith("/") ? urlInput : "";
+  if (!url && !local_file) return;
+
+  // reset UI
+  errorEl.classList.add("hidden");
+  errorEl.textContent = "";
+  resultBox.classList.add("hidden");
+  player.removeAttribute("src");
+  player.classList.remove("hidden");
+  downloadLink.classList.remove("hidden");
+  document.getElementById("result-title").textContent = "✅ Dubbing complete";
+  idle.classList.add("hidden");
+  progressBox.classList.remove("hidden");
+  logEl.innerHTML = "";
+  barFill.style.width = "0%";
+  statusText.textContent = "Starting…";
+  stages.querySelectorAll("li").forEach((li) => li.classList.remove("active", "done"));
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Dubbing…";
+
+  const payload = {
+    url,
+    local_file,
+    voice: document.getElementById("voice").value,
+    model: document.getElementById("model").value,
+    backend: document.getElementById("backend").value,
+    source_lang: document.getElementById("source_lang").value,
+    max_height: document.getElementById("max_height").value,
+    tts_backend: document.getElementById("tts_backend").value,
+    openai_api_key: document.getElementById("openai_api_key").value.trim(),
+    openai_base_url: document.getElementById("openai_base_url").value.trim(),
+    openai_model: document.getElementById("openai_model").value.trim(),
+    transcribe_backend: document.getElementById("use_mlx").checked ? "mlx" : "faster-whisper",
+    ollama_base_url: document.getElementById("ollama_base_url").value.trim(),
+    ollama_model: document.getElementById("ollama_model").value.trim(),
+    mode: document.getElementById("mode").value,
+    subtitle_mode: document.getElementById("subtitle_mode").value,
+    glossary: document.getElementById("glossary").value,
+    llm_correct: document.getElementById("llm_correct").checked,
+    tts_speedup: document.getElementById("tts_speedup").checked,
+    proxy: document.getElementById("proxy").value.trim(),
+  };
+
+  try {
+    const keyField = document.getElementById("openai_api_key");
+    if (document.getElementById("remember_key").checked && keyField.value.trim()) {
+      localStorage.setItem(KEY_STORAGE, keyField.value.trim());
+    } else {
+      localStorage.removeItem(KEY_STORAGE);
+    }
+  } catch (err) {
+    /* ignore */
+  }
+
+  try {
+    const resp = await fetch("/api/dub", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!resp.ok) {
+      const body = await resp.json().catch(() => ({}));
+      throw new Error(body.detail || `Request failed (${resp.status})`);
+    }
+    const data = await resp.json();
+    currentJob = data.job_id;
+
+    const es = new EventSource(`/api/stream/${currentJob}`);
+    es.onmessage = (event) => {
+      const ev = JSON.parse(event.data);
+      handleEvent(ev);
+      if (ev.type === "done" || ev.type === "error") es.close();
+    };
+    es.onerror = () => {
+      setTimeout(() => {
+        if (es.readyState === EventSource.CLOSED) return;
+        fetch(`/api/job/${currentJob}`)
+          .then((r) => r.json())
+          .then((status) => {
+            if (status.status === "error") {
+              handleEvent({ type: "error", message: status.error });
+              es.close();
+            }
+          })
+          .catch(() => {});
+      }, 500);
+    };
+  } catch (err) {
+    handleEvent({ type: "error", message: err.message });
+  }
+});
+
+// Wire up the local file selector button (desktop only)
+const selectFileBtn = document.getElementById("select_file");
+if (selectFileBtn && useDesktopApi) {
+  selectFileBtn.addEventListener("click", async () => {
+    try {
+      const path = await window.pywebview.api.select_file();
+      if (path) {
+        document.getElementById("url").value = path;
+      }
+    } catch (err) {
+      console.error("File selection failed:", err);
+    }
+  });
+} else if (selectFileBtn) {
+  // Not running inside pywebview desktop
+  selectFileBtn.style.display = "none";
+}
+
+loadHistory();
+
+document.getElementById("listen").addEventListener("click", () => {
+  const voice = document.getElementById("voice").value;
+  const audio = new Audio(`/api/voice/preview/${encodeURIComponent(voice)}`);
+  audio.play().catch(() => {});
+});
+
+// --- About dialog ---
+const aboutDialog = document.getElementById("about_dialog");
+const btnAbout = document.getElementById("btn_about");
+const btnAboutClose = document.getElementById("btn_about_close");
+
+if (btnAbout && aboutDialog && btnAboutClose) {
+  btnAbout.addEventListener("click", () => {
+    fetch("/api/app/info")
+      .then((r) => r.json())
+      .then((info) => {
+        document.querySelector("#about_dialog h2").textContent = info.name || "NexaDub";
+        document.querySelector("#about_dialog .about-version").textContent = `Version ${info.version || "2.0.0"}`;
+        document.querySelector("#about_dialog .about-copyright").textContent = info.copyright || "© 2024 NexaDub. All rights reserved.";
+        document.querySelector("#about_dialog .about-description").textContent = info.description || "Dub any video into Urdu — automatically.";
+      })
+      .catch(() => {});
+    aboutDialog.showModal();
+  });
+  btnAboutClose.addEventListener("click", () => aboutDialog.close());
+  aboutDialog.addEventListener("click", (e) => {
+    if (e.target === aboutDialog) aboutDialog.close();
+  });
+}
+
+// --- Settings dialog ---
+const settingsDialog = document.getElementById("settings_dialog");
+const btnSettings = document.getElementById("btn_settings");
+const btnSettingsClose = document.getElementById("btn_settings_close");
+const btnSettingsCancel = document.getElementById("btn_settings_cancel");
+const btnSettingsSave = document.getElementById("btn_settings_save");
+
+if (btnSettings && settingsDialog) {
+  btnSettings.addEventListener("click", () => settingsDialog.showModal());
+  btnSettingsClose.addEventListener("click", () => settingsDialog.close());
+  btnSettingsCancel.addEventListener("click", () => settingsDialog.close());
+  settingsDialog.addEventListener("click", (e) => {
+    if (e.target === settingsDialog) settingsDialog.close();
+  });
+
+  btnSettingsSave.addEventListener("click", () => {
+    const settings = {
+      whisper_model: document.getElementById("setting_whisper_model").value,
+      translation_backend: document.getElementById("setting_translation_backend").value,
+      ollama_base_url: document.getElementById("setting_ollama_base_url").value.trim(),
+      ollama_model: document.getElementById("setting_ollama_model").value.trim(),
+      tts_backend: document.getElementById("setting_tts_backend").value,
+      tts_voice: document.getElementById("setting_tts_voice").value,
+      tts_rate: document.getElementById("setting_tts_rate").value.trim(),
+      tts_volume: document.getElementById("setting_tts_volume").value.trim(),
+      glossary: document.getElementById("setting_glossary").value.trim(),
+      proxy: document.getElementById("setting_proxy").value.trim(),
+      max_height: document.getElementById("setting_max_height").value,
+      use_mlx: document.getElementById("setting_use_mlx").checked,
+      tts_speedup: document.getElementById("setting_tts_speedup").checked,
+      llm_correct: document.getElementById("setting_llm_correct").checked,
+    };
+    try {
+      localStorage.setItem("nexaDub.settings", JSON.stringify(settings));
+    } catch (err) {
+      /* ignore */
+    }
+    settingsDialog.close();
+  });
+
+  btnSettings.addEventListener("click", () => {
+    try {
+      const saved = localStorage.getItem("nexaDub.settings");
+      if (saved) {
+        const s = JSON.parse(saved);
+        const map = {
+          setting_whisper_model: s.whisper_model,
+          setting_translation_backend: s.translation_backend,
+          setting_ollama_base_url: s.ollama_base_url,
+          setting_ollama_model: s.ollama_model,
+          setting_tts_backend: s.tts_backend,
+          setting_tts_voice: s.tts_voice,
+          setting_tts_rate: s.tts_rate,
+          setting_tts_volume: s.tts_volume,
+          setting_glossary: s.glossary,
+          setting_proxy: s.proxy,
+          setting_max_height: s.max_height,
+        };
+        for (const [id, val] of Object.entries(map)) {
+          const el = document.getElementById(id);
+          if (el && val !== undefined) el.value = val;
+        }
+        document.getElementById("setting_use_mlx").checked = s.use_mlx === true;
+        document.getElementById("setting_tts_speedup").checked = s.tts_speedup === true;
+        document.getElementById("setting_llm_correct").checked = s.llm_correct === true;
+      }
+    } catch (err) {
+      /* ignore */
+    }
+  });
+}
