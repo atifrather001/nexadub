@@ -73,6 +73,9 @@ class Config:
     )
     # Optional proxy for yt-dlp downloads (e.g. http://host:port).
     proxy: str = field(default_factory=lambda: os.environ.get("PROXY", ""))
+    # YouTube cookies: a cookies.txt path, and/or a browser name to read cookies from
+    cookies_file: str = field(default_factory=lambda: os.environ.get("COOKIES_FILE", ""))
+    cookies_browser: str = field(default_factory=lambda: os.environ.get("COOKIES_BROWSER", ""))
 
     # --- desktop-only options (ignored on OMV server) ---------------------
     # "mlx" (Apple Silicon) / "faster-whisper" / "auto"

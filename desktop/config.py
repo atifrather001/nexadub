@@ -52,6 +52,9 @@ class DesktopConfig:
     max_height: int = field(default_factory=lambda: int(os.environ.get("MAX_HEIGHT", "720")))
     max_duration: int = field(default_factory=lambda: int(os.environ.get("MAX_DURATION_SECONDS", "0")))
     proxy: str = field(default_factory=lambda: os.environ.get("PROXY", ""))
+    # YouTube cookies: a cookies.txt path, and/or a browser name to read cookies from
+    cookies_file: str = field(default_factory=lambda: os.environ.get("COOKIES_FILE", ""))
+    cookies_browser: str = field(default_factory=lambda: os.environ.get("COOKIES_BROWSER", ""))
 
     # --- transcription -----------------------------------------------------
     # "mlx" (Apple Silicon), "faster-whisper" (CPU), or "auto"

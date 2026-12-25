@@ -38,6 +38,8 @@ class DubbingPipeline:
         ollama_base_url: str | None = None,
         ollama_model: str | None = None,
         local_video: str | None = None,
+        cookies_file: str | None = None,
+        cookies_browser: str | None = None,
     ) -> dict:
         cfg = replace(
             self.cfg,
@@ -59,6 +61,8 @@ class DubbingPipeline:
             transcribe_backend=(transcribe_backend or self.cfg.transcribe_backend),
             ollama_base_url=(ollama_base_url or self.cfg.ollama_base_url),
             ollama_model=(ollama_model or self.cfg.ollama_model),
+            cookies_file=(cookies_file if cookies_file is not None else self.cfg.cookies_file),
+            cookies_browser=(cookies_browser if cookies_browser is not None else self.cfg.cookies_browser),
         )
         cfg.output_dir.mkdir(parents=True, exist_ok=True)
         job_dir = cfg.output_dir / job_id
@@ -79,6 +83,8 @@ class DubbingPipeline:
                 cfg.max_duration,
                 lambda p, m: self.emit("progress", stage="download", percent=p, message=m),
                 cfg.proxy or None,
+                cookies_file=cfg.cookies_file or None,
+                cookies_browser=cfg.cookies_browser or None,
             )
             self.emit("stage", stage="download", status="done", message="Downloaded")
 

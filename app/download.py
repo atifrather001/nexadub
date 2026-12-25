@@ -22,8 +22,14 @@ def download_video(
     max_duration: int,
     progress: Optional[Callable[[float, str], None]] = None,
     proxy: Optional[str] = None,
+    cookies_file: Optional[str] = None,
+    cookies_browser: Optional[str] = None,
 ) -> Tuple[Path, str]:
     """Download a video (and merge its audio) into ``out_dir``.
+
+    ``cookies_file`` is a Netscape cookies.txt path; ``cookies_browser`` is a
+    browser name (chrome, safari, firefox, ...) to read cookies from. Either
+    keeps YouTube's "sign in to confirm you're not a bot" check happy.
 
     Returns ``(path, title)``.
     """
@@ -60,6 +66,10 @@ def download_video(
 
     if proxy:
         opts["proxy"] = proxy
+    if cookies_file:
+        opts["cookiefile"] = cookies_file
+    if cookies_browser:
+        opts["cookiesfrombrowser"] = (cookies_browser,)
 
     if max_duration > 0:
         def match_filter(info_dict):

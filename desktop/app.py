@@ -352,6 +352,8 @@ async def start_dub(request: Request) -> dict:
                     "transcribe_backend": data.get("transcribe_backend") or dcfg.transcribe_backend,
                     "ollama_base_url": data.get("ollama_base_url") or dcfg.ollama_base_url,
                     "ollama_model": data.get("ollama_model") or dcfg.ollama_model,
+                    "cookies_file": (data.get("cookies_file") or "").strip() or dcfg.cookies_file,
+                    "cookies_browser": data.get("cookies_browser") or dcfg.cookies_browser,
                 }
             )
 
@@ -379,9 +381,12 @@ async def start_dub(request: Request) -> dict:
                 ollama_base_url=cfg.ollama_base_url,
                 ollama_model=cfg.ollama_model,
                 local_video=str(video_path) if local_file else None,
+                cookies_file=cfg.cookies_file or None,
+                cookies_browser=cfg.cookies_browser or None,
             )
             out_path = Path(result["output"])
-            title = result.get("title") or title or "video"
+            result_title = result.get("title")
+            title = title if (local_file and title) else (result_title or title or "video")
             job.result = str(out_path)
             job.title = title
             _record_history(job.id, title, local_file or url or "", out_path, result.get("mode") or "dub")

@@ -157,6 +157,30 @@
             <p class="hint">SRT files (Urdu, bilingual, source) are always generated. Soft subtitles add a toggle-able track; hard subtitles are burned into the picture. TTS speedup shortens clips that spill past the next segment.</p>
           </details>
 
+          <details class="advanced">
+            <summary>YouTube cookies — fixes “Sign in to confirm you're not a bot”</summary>
+            <label class="field">
+              <span class="field-label">cookies.txt file</span>
+              <div class="with-button">
+                <input type="text" id="cookies_file" placeholder="/path/to/cookies.txt" />
+                <button type="button" id="select_cookies" class="cta secondary small">📁 Select</button>
+              </div>
+            </label>
+            <label class="field">
+              <span class="field-label">Or load cookies from your browser</span>
+              <select id="cookies_browser">
+                <option value="" selected>Off</option>
+                <option value="chrome">Chrome</option>
+                <option value="safari">Safari</option>
+                <option value="firefox">Firefox</option>
+                <option value="edge">Edge</option>
+                <option value="brave">Brave</option>
+                <option value="chromium">Chromium</option>
+              </select>
+            </label>
+            <p class="hint">If YouTube says “Sign in to confirm you're not a bot”, export a cookies.txt from a logged-in YouTube tab (e.g. the “Get cookies.txt LOCALLY” extension), or pick the browser you're signed in with. Cookies are used only locally for the download.</p>
+          </details>
+
           <div class="row">
             <label class="field">
               <span class="field-label">Video quality</span>

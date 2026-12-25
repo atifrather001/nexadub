@@ -137,6 +137,8 @@ async def start_dub(request: Request) -> dict:
                 llm_correct=bool(data.get("llm_correct")),
                 tts_speedup=bool(data.get("tts_speedup")),
                 proxy=(data.get("proxy") or "").strip() or None,
+                cookies_file=(data.get("cookies_file") or "").strip() or None,
+                cookies_browser=(data.get("cookies_browser") or "").strip() or None,
             )
             out_path = Path(result["output"])
             title = result.get("title") or "video"

@@ -34,6 +34,16 @@ try {
   /* localStorage may be unavailable */
 }
 
+// Restore cookies settings
+try {
+  const cf = localStorage.getItem("nexaDub.cookies_file");
+  const cb = localStorage.getItem("nexaDub.cookies_browser");
+  if (cf) document.getElementById("cookies_file").value = cf;
+  if (cb) document.getElementById("cookies_browser").value = cb;
+} catch (err) {
+  /* localStorage may be unavailable */
+}
+
 try {
   const keyFieldEl = document.getElementById("openai_api_key");
   const rememberEl = document.getElementById("remember_key");
@@ -216,6 +226,8 @@ form.addEventListener("submit", async (e) => {
     llm_correct: document.getElementById("llm_correct").checked,
     tts_speedup: document.getElementById("tts_speedup").checked,
     proxy: document.getElementById("proxy").value.trim(),
+    cookies_file: document.getElementById("cookies_file").value.trim(),
+    cookies_browser: document.getElementById("cookies_browser").value,
   };
 
   try {
@@ -225,6 +237,8 @@ form.addEventListener("submit", async (e) => {
     } else {
       localStorage.removeItem(KEY_STORAGE);
     }
+    localStorage.setItem("nexaDub.cookies_file", document.getElementById("cookies_file").value.trim());
+    localStorage.setItem("nexaDub.cookies_browser", document.getElementById("cookies_browser").value);
   } catch (err) {
     /* ignore */
   }
@@ -283,6 +297,20 @@ if (selectFileBtn && useDesktopApi) {
 } else if (selectFileBtn) {
   // Not running inside pywebview desktop
   selectFileBtn.style.display = "none";
+}
+
+const selectCookiesBtn = document.getElementById("select_cookies");
+if (selectCookiesBtn && useDesktopApi) {
+  selectCookiesBtn.addEventListener("click", async () => {
+    try {
+      const path = await window.pywebview.api.select_file();
+      if (path) document.getElementById("cookies_file").value = path;
+    } catch (err) {
+      console.error("Cookie file selection failed:", err);
+    }
+  });
+} else if (selectCookiesBtn) {
+  selectCookiesBtn.style.display = "none";
 }
 
 loadHistory();
