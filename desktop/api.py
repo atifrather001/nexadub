@@ -10,6 +10,35 @@ import sys
 from typing import Optional
 
 
+def _windows_dialog(kind: str, title: str, filt: str = "All files|*.*", default_name: str = "") -> Optional[str]:
+    """Show a native Windows open/save dialog via PowerShell + WinForms."""
+    if kind == "open":
+        dialog = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$d = New-Object System.Windows.Forms.OpenFileDialog; "
+            "$d.Title = '" + title + "'; $d.Filter = '" + filt + "'; "
+            "if ($d.ShowDialog() -eq 'OK') { [Console]::Out.WriteLine($d.FileName) }"
+        )
+    else:
+        dialog = (
+            "Add-Type -AssemblyName System.Windows.Forms; "
+            "$d = New-Object System.Windows.Forms.SaveFileDialog; "
+            "$d.Title = '" + title + "'; $d.Filter = '" + filt + "'; "
+            "$d.FileName = '" + default_name + "'; "
+            "if ($d.ShowDialog() -eq 'OK') { [Console]::Out.WriteLine($d.FileName) }"
+        )
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-STA", "-Command", dialog],
+            capture_output=True, text=True, timeout=600,
+        )
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip().splitlines()[-1].strip()
+    except Exception:
+        pass
+    return None
+
+
 class DesktopAPI:
     """API exposed to the webview frontend via js_api."""
 
@@ -21,6 +50,12 @@ class DesktopAPI:
         """
         import sys
 
+        if sys.platform == "win32":
+            return _windows_dialog(
+                "open",
+                "Select video or audio file to dub",
+                "Media files|*.mp4;*.mov;*.mkv;*.avi;*.webm;*.wmv;*.flv;*.m4v;*.3gp;*.wav;*.mp3;*.aac;*.flac;*.ogg;*.m4a;*.wma|All files|*.*",
+            )
         if sys.platform != "darwin":
             return None
 
@@ -117,22 +152,27 @@ class DesktopAPI:
         if not src.exists():
             return None
 
-        script = (
-            'POSIX path of (choose file name with prompt "Save NexaDub output as" '
-            f'default name "{default_name}")'
-        )
-        try:
-            result = subprocess.run(
-                ["osascript", "-e", script],
-                capture_output=True,
-                text=True,
-                timeout=300,
+        if sys.platform == "win32":
+            dest = _windows_dialog("save", "Save NexaDub output as", "All files|*.*", default_name)
+            if not dest:
+                return None
+        else:
+            script = (
+                'POSIX path of (choose file name with prompt "Save NexaDub output as" '
+                f'default name "{default_name}")'
             )
-        except Exception:
-            return None
-        if result.returncode != 0:
-            return None
-        dest = (result.stdout or "").strip()
+            try:
+                result = subprocess.run(
+                    ["osascript", "-e", script],
+                    capture_output=True,
+                    text=True,
+                    timeout=300,
+                )
+            except Exception:
+                return None
+            if result.returncode != 0:
+                return None
+            dest = (result.stdout or "").strip()
         if not dest:
             return None
         try:

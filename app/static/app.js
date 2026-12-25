@@ -434,7 +434,15 @@ if (btnSettings && settingsDialog) {
 fetch("/api/system/info")
   .then((r) => (r.ok ? r.json() : null))
   .then((info) => {
-    if (!info || typeof info.mlx_available !== "boolean") return;
+    if (!info) return;
+    if (info.platform && info.platform !== "Darwin") {
+      const sel = document.getElementById("cookies_browser");
+      if (sel) {
+        const safariOpt = sel.querySelector('option[value="safari"]');
+        if (safariOpt) safariOpt.remove();
+      }
+    }
+    if (typeof info.mlx_available !== "boolean") return;
     const cb = document.getElementById("use_mlx");
     if (!cb) return;
     if (!info.mlx_available) {
