@@ -46,7 +46,11 @@ def download_video(
         elif status == "finished" and progress:
             progress(1.0, "downloading")
 
+    # Prefer H.264 (avc1) video: the desktop app's WKWebView player cannot
+    # decode AV1, which YouTube sometimes serves by default.
     format_sel = (
+        f"bestvideo[height<={max_height}][vcodec^=avc1]+bestaudio[ext=m4a]/"
+        f"bestvideo[height<={max_height}][vcodec^=avc1]+bestaudio/"
         f"bestvideo[height<={max_height}]+bestaudio/"
         f"best[height<={max_height}]/best"
     )

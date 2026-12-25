@@ -79,3 +79,64 @@ class DesktopAPI:
             "arch": platform.machine(),
             "mlx_available": mlx_available,
         }
+
+    def save_output(self, job_id: str = "", kind: str = "video") -> Optional[str]:
+        """Save a job output (video or subtitle) to a user-chosen location.
+
+        Opens a native macOS "save file name" dialog and copies the file there.
+        Returns the saved path, or None if the user cancelled / file is missing.
+        """
+        import re
+        import shutil
+        from pathlib import Path
+
+        if not re.match(r"^[0-9a-f]{12}$", job_id or ""):
+            return None
+        try:
+            from desktop.config import DesktopConfig
+
+            out = DesktopConfig().output_dir
+        except Exception:
+            return None
+
+        if kind == "video":
+            src = out / f"{job_id}_dubbed.mp4"
+            default_name = f"NexaDub_{job_id}.mp4"
+        elif kind == "target":
+            src = out / job_id / "subtitles.srt"
+            default_name = f"NexaDub_{job_id}_urdu.srt"
+        elif kind == "bilingual":
+            src = out / job_id / "subtitles_bilingual.srt"
+            default_name = f"NexaDub_{job_id}_bilingual.srt"
+        elif kind == "source":
+            src = out / job_id / "subtitles_source.srt"
+            default_name = f"NexaDub_{job_id}_source.srt"
+        else:
+            return None
+
+        if not src.exists():
+            return None
+
+        script = (
+            'POSIX path of (choose file name with prompt "Save NexaDub output as" '
+            f'default name "{default_name}")'
+        )
+        try:
+            result = subprocess.run(
+                ["osascript", "-e", script],
+                capture_output=True,
+                text=True,
+                timeout=300,
+            )
+        except Exception:
+            return None
+        if result.returncode != 0:
+            return None
+        dest = (result.stdout or "").strip()
+        if not dest:
+            return None
+        try:
+            shutil.copyfile(str(src), dest)
+            return dest
+        except Exception:
+            return None

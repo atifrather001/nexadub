@@ -11,6 +11,17 @@ const logEl = document.getElementById("log");
 const errorEl = document.getElementById("error");
 const resultBox = document.getElementById("result");
 const player = document.getElementById("player");
+const playerNote = document.getElementById("player-note");
+
+if (player) {
+  player.addEventListener("error", () => {
+    if (!player.getAttribute("src")) return;
+    if (playerNote) {
+      playerNote.textContent = "This video's codec can't play in the in-app player. Click ⬇ Download to save it and play it with VLC or another player.";
+      playerNote.classList.remove("hidden");
+    }
+  });
+}
 const downloadLink = document.getElementById("download");
 
 let currentJob = null;
@@ -147,6 +158,7 @@ function handleEvent(ev) {
     if (subOnly) {
       player.classList.add("hidden");
       player.removeAttribute("src");
+  if (playerNote) playerNote.classList.add("hidden");
       downloadLink.classList.add("hidden");
     } else {
       player.classList.remove("hidden");
@@ -432,3 +444,29 @@ fetch("/api/system/info")
     }
   })
   .catch(() => {});
+
+
+// In the desktop app the webview cannot handle <a download> links natively
+// (it navigates to the file and shows a blank page). Intercept them and use
+// the native save dialog via the pywebview API instead.
+document.addEventListener("click", async (e) => {
+  if (!useDesktopApi) return;
+  const target = e.target && e.target.closest ? e.target.closest("a[download]") : null;
+  if (!target) return;
+  const href = target.getAttribute("href") || "";
+  const m = href.match(/\/api\/(?:download|subtitles)\/([0-9a-f]{12})/);
+  if (!m) return;
+  e.preventDefault();
+  const jobId = m[1];
+  let kind = "video";
+  if (href.includes("/api/subtitles/")) {
+    const q = href.split("?")[1] || "";
+    kind = new URLSearchParams(q).get("kind") || "target";
+  }
+  try {
+    const saved = await window.pywebview.api.save_output(jobId, kind);
+    if (saved) alert("Saved to:\n" + saved);
+  } catch (err) {
+    alert("Save failed: " + err);
+  }
+});
