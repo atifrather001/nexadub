@@ -348,6 +348,10 @@ async def start_dub(request: Request) -> dict:
                     "glossary": data.get("glossary") or dcfg.glossary,
                     "llm_correct": bool(data.get("llm_correct", dcfg.llm_correct)),
                     "tts_speedup": bool(data.get("tts_speedup", dcfg.tts_speedup)),
+                    "proxy": data.get("proxy") or dcfg.proxy,
+                    "transcribe_backend": data.get("transcribe_backend") or dcfg.transcribe_backend,
+                    "ollama_base_url": data.get("ollama_base_url") or dcfg.ollama_base_url,
+                    "ollama_model": data.get("ollama_model") or dcfg.ollama_model,
                 }
             )
 
@@ -370,6 +374,11 @@ async def start_dub(request: Request) -> dict:
                 glossary=cfg.glossary,
                 llm_correct=cfg.llm_correct,
                 tts_speedup=cfg.tts_speedup,
+                proxy=cfg.proxy or None,
+                transcribe_backend=cfg.transcribe_backend,
+                ollama_base_url=cfg.ollama_base_url,
+                ollama_model=cfg.ollama_model,
+                local_video=str(video_path) if local_file else None,
             )
             out_path = Path(result["output"])
             title = result.get("title") or title or "video"
@@ -389,7 +398,9 @@ async def start_dub(request: Request) -> dict:
                 subtitle_mode=result.get("subtitle_mode") or "none",
             )
         except Exception as exc:  # noqa: BLE001 - surface any failure to the UI
-            job.error = str(exc)
+            import traceback
+
+            job.error = f"{exc}\n{traceback.format_exc()}"
             job.emit("error", message=str(exc))
 
     asyncio.create_task(_run())

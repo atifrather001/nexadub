@@ -388,3 +388,19 @@ if (btnSettings && settingsDialog) {
     }
   });
 }
+
+// Disable the MLX Whisper checkbox when the platform doesn't support it
+// (e.g. Windows / non-Apple-Silicon). Falls back to faster-whisper.
+fetch("/api/system/info")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((info) => {
+    if (!info || typeof info.mlx_available !== "boolean") return;
+    const cb = document.getElementById("use_mlx");
+    if (!cb) return;
+    if (!info.mlx_available) {
+      cb.checked = false;
+      const label = cb.closest("label");
+      if (label) label.style.display = "none";
+    }
+  })
+  .catch(() => {});

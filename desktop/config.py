@@ -51,10 +51,15 @@ class DesktopConfig:
     # --- download ----------------------------------------------------------
     max_height: int = field(default_factory=lambda: int(os.environ.get("MAX_HEIGHT", "720")))
     max_duration: int = field(default_factory=lambda: int(os.environ.get("MAX_DURATION_SECONDS", "0")))
+    proxy: str = field(default_factory=lambda: os.environ.get("PROXY", ""))
 
     # --- transcription -----------------------------------------------------
     # "mlx" (Apple Silicon), "faster-whisper" (CPU), or "auto"
     whisper_backend: str = field(
+        default_factory=lambda: os.environ.get("WHISPER_BACKEND", "auto")
+    )
+    # Alias used by app.pipeline (same value as whisper_backend)
+    transcribe_backend: str = field(
         default_factory=lambda: os.environ.get("WHISPER_BACKEND", "auto")
     )
     whisper_model: str = field(default_factory=lambda: os.environ.get("WHISPER_MODEL", "small"))

@@ -5,6 +5,16 @@ from pathlib import Path
 from typing import Callable, Optional
 
 
+_MLX_REPOS = {
+    "tiny": "mlx-community/whisper-tiny",
+    "base": "mlx-community/whisper-base",
+    "small": "mlx-community/whisper-small",
+    "medium": "mlx-community/whisper-medium",
+    "large-v3": "mlx-community/whisper-large-v3",
+    "large-v3-turbo": "mlx-community/whisper-large-v3-turbo",
+}
+
+
 def transcribe_mlx(
     audio_path: Path,
     model_name: str,
@@ -13,15 +23,17 @@ def transcribe_mlx(
 ) -> tuple[list[dict], dict]:
     """Transcribe audio using MLX Whisper (Apple Silicon optimized).
 
-    Returns ``(segments, info)`` where each segment is
+    ``model_name`` can be a short size (tiny/small/...) or a full Hugging Face
+    repo id. Returns ``(segments, info)`` where each segment is
     ``{"start": float, "end": float, "text": str}``.
     """
     import mlx_whisper
 
+    repo = _MLX_REPOS.get(model_name, model_name)
     result = mlx_whisper.transcribe(
         str(audio_path),
-        model=model_name,
-        language=language,
+        path_or_hf_repo=repo,
+        language=language or None,
         verbose=False,
     )
 
@@ -36,9 +48,10 @@ def transcribe_mlx(
         if progress and result.get("duration"):
             progress(min(float(seg.get("end", 0)) / float(result["duration"]), 1.0), "transcribing")
 
+    duration = result.get("duration") or (segments[-1]["end"] if segments else 0.0)
     return segments, {
         "language": result.get("language") or "unknown",
-        "duration": float(result.get("duration", 0.0)),
+        "duration": float(duration),
     }
 
 

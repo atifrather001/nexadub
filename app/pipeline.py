@@ -37,6 +37,7 @@ class DubbingPipeline:
         transcribe_backend: str | None = None,
         ollama_base_url: str | None = None,
         ollama_model: str | None = None,
+        local_video: str | None = None,
     ) -> dict:
         cfg = replace(
             self.cfg,
@@ -63,18 +64,23 @@ class DubbingPipeline:
         job_dir = cfg.output_dir / job_id
         job_dir.mkdir(parents=True, exist_ok=True)
 
-        # 1. Download -------------------------------------------------------
-        self.emit("stage", stage="download", status="active", message="Downloading video…")
-        video_path, title = await asyncio.to_thread(
-            download.download_video,
-            url,
-            job_dir,
-            cfg.max_height,
-            cfg.max_duration,
-            lambda p, m: self.emit("progress", stage="download", percent=p, message=m),
-            cfg.proxy or None,
-        )
-        self.emit("stage", stage="download", status="done", message="Downloaded")
+        # 1. Download (or use a local file) ---------------------------------
+        if local_video:
+            video_path = Path(local_video)
+            title = video_path.stem
+            self.emit("stage", stage="download", status="done", message="Using local file")
+        else:
+            self.emit("stage", stage="download", status="active", message="Downloading video…")
+            video_path, title = await asyncio.to_thread(
+                download.download_video,
+                url,
+                job_dir,
+                cfg.max_height,
+                cfg.max_duration,
+                lambda p, m: self.emit("progress", stage="download", percent=p, message=m),
+                cfg.proxy or None,
+            )
+            self.emit("stage", stage="download", status="done", message="Downloaded")
 
         # 2. Extract audio ---------------------------------------------------
         self.emit("stage", stage="extract", status="active", message="Extracting audio…")
@@ -99,7 +105,24 @@ class DubbingPipeline:
                 message=f"Reusing cached transcript ({len(segments)} segments, {info.get('language') or '?'})",
             )
         else:
-            backend = cfg.transcribe_backend or "faster-whisper"
+            backend = cfg.transcribe_backend or "auto"
+            if backend == "auto":
+                try:
+                    import mlx_whisper  # noqa: F401
+
+                    backend = "mlx"
+                except Exception:
+                    backend = "faster-whisper"
+            if backend == "mlx":
+                try:
+                    import mlx_whisper  # noqa: F401
+                except Exception:
+                    self.emit(
+                        "info",
+                        message="MLX Whisper isn't available on this machine — falling back to faster-whisper.",
+                    )
+                    backend = "faster-whisper"
+
             if backend == "mlx":
                 from desktop.models import transcribe_mlx
 
