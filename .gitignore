@@ -73,6 +73,7 @@ Desktop.ini
 # PyInstaller
 *.spec.build
 *.spec
+!desktop/urudub.spec
 
 # Local config (contains secrets)
 .env.local
