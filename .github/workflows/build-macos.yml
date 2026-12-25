@@ -35,9 +35,15 @@ jobs:
         run: |
           pyinstaller --clean --noconfirm desktop/urudub.spec
 
+      - name: Copy static files into bundle
+        run: |
+          mkdir -p dist/NexaDub.app/Contents/Resources/app/static
+          cp -r app/static/* dist/NexaDub.app/Contents/Resources/app/static/
+          cp -r app/fonts dist/NexaDub.app/Contents/Resources/app/
+
       - name: Package as DMG
         run: |
-          hdiutil create -volname "NexaDub" -srcfolder "desktop/dist/NexaDub.app" \
+          hdiutil create -volname "NexaDub" -srcfolder "dist/NexaDub.app" \
             -ov -format UDZO -o nexa-dub-macos.dmg
 
       - name: Upload artifact

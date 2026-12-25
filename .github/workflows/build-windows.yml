@@ -34,11 +34,27 @@ jobs:
 
       - name: Build Windows executable with PyInstaller
         run: |
-          pyinstaller --clean --noconfirm desktop/urudub.spec
+          pyinstaller --clean --noconfirm --onedir --name NexaDub --windowed \
+            --hiddenimport=fastapi \
+            --hiddenimport=uvicorn \
+            --hiddenimport=starlette \
+            --hiddenimport=yt_dlp \
+            --hiddenimport=faster_whisper \
+            --hiddenimport=edge_tts \
+            --hiddenimport=webview \
+            --hiddenimport=desktop.app \
+            --hiddenimport=desktop.api \
+            --hiddenimport=desktop.models \
+            --hiddenimport=desktop.fileio \
+            --hiddenimport=desktop.config \
+            --add-data "app/static;app/static" \
+            --add-data "app/fonts;app/fonts" \
+            --add-data "desktop/assets;desktop/assets" \
+            desktop/run.py
 
       - name: Package as ZIP
         run: |
-          powershell -Command "Compress-Archive -Path 'desktop/dist/NexaDub.exe' -DestinationPath nexa-dub-windows.zip"
+          powershell -Command "Compress-Archive -Path 'dist/NexaDub/*' -DestinationPath nexa-dub-windows.zip"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

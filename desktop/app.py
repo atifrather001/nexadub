@@ -10,6 +10,7 @@ import asyncio
 import json
 import os
 import re
+import sys
 import time
 from pathlib import Path
 
@@ -23,7 +24,30 @@ from app import cache, media, subtitles, tts
 from app.jobs import JobManager
 from app.pipeline import DubbingPipeline
 
-BASE = Path(__file__).resolve().parent.parent  # urdu-dub/
+def _get_base_dir() -> Path:
+    """Return the project root directory.
+
+    Works both in development (source tree) and in a PyInstaller bundle
+    (where data files may live under _MEIPASS or the bundle's Resources dir).
+    """
+    # PyInstaller bundles data files under sys._MEIPASS
+    if getattr(sys, "frozen", False):
+        meipass = Path(sys._MEIPASS)
+        # Check several possible locations for bundled static files
+        candidates = [
+            meipass / "app" / "static",  # PyInstaller datas location
+            Path(sys.executable).resolve().parent.parent / "Resources" / "app" / "static",
+        ]
+        for cand in candidates:
+            if cand.exists():
+                return cand.parent.parent  # Return the base dir containing app/static
+        # Fall back to _MEIPASS itself
+        return meipass
+    # Development: parent of desktop/ is the project root
+    return Path(__file__).resolve().parent.parent
+
+
+BASE = _get_base_dir()
 STATIC = BASE / "app" / "static"
 
 APP_NAME = "NexaDub"
@@ -37,6 +61,10 @@ dcfg = desktop_config.DesktopConfig()
 dcfg.output_dir.mkdir(parents=True, exist_ok=True)
 dcfg.cache_dir.mkdir(parents=True, exist_ok=True)
 dcfg.models_dir.mkdir(parents=True, exist_ok=True)
+
+# Mount static files for CSS, JS, images, etc.
+if STATIC.exists():
+    app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
 
 HISTORY_FILE = dcfg.output_dir / "history.json"
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")

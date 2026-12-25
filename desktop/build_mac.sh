@@ -21,6 +21,12 @@ rm -rf "$DIST" build
 # Build with PyInstaller
 "$VENV/bin/pyinstaller" --clean --noconfirm "$SPEC"
 
+# Copy static files into the bundle (PyInstaller datas doesn't always include them)
+echo "Copying static files into bundle..."
+mkdir -p "$DIST/NexaDub.app/Contents/Resources/app/static"
+cp -r app/static/* "$DIST/NexaDub.app/Contents/Resources/app/static/"
+cp -r app/fonts "$DIST/NexaDub.app/Contents/Resources/app/"
+
 echo ""
 echo "=== Build complete ==="
 echo "App: $DIST/NexaDub.app"
