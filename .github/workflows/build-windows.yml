@@ -33,6 +33,7 @@ jobs:
           pip install pyinstaller pywebview edge-tts faster-whisper yt-dlp
 
       - name: Build Windows executable with PyInstaller
+        shell: bash
         run: |
           pyinstaller --clean --noconfirm --onedir --name NexaDub --windowed \
             --hiddenimport=fastapi \
