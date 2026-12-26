@@ -148,8 +148,9 @@ URDU_TTS_VOICE=ur-PK-UzmaNeural
 By default the app uses **Google Translate** (free). For a noticeably more
 natural Urdu dub, use an LLM. Easiest is the UI: expand
 **"OpenAI-compatible translation settings"**, paste a key, and pick
-*OpenAI-compatible* (or *Auto*). The key is only sent to your local server
-and is not stored.
+*OpenAI-compatible* (or *Auto*). The desktop app
+keeps it in Windows Credential Manager or the Mac Keychain; the web version keeps
+it in your browser.
 
 Or set it as an environment variable before starting:
 

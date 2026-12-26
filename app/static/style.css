@@ -376,6 +376,8 @@ details.advanced[open] summary { margin-bottom: 12px; }
 details.advanced .field { margin-bottom: 10px; }
 details.advanced .hint { text-align: left; margin: 0 0 12px; }
 #show_signin { margin-top: 12px; }
+.key-status:empty { display: none; }
+#remove_key { margin-bottom: 12px; }
 
 /* Footer */
 .foot-copyright {

@@ -113,7 +113,9 @@
               </label>
             </div>
             <label class="check"><input type="checkbox" id="remember_key" checked /> Remember this key on this computer</label>
-            <p class="hint">Used when Translation is “OpenAI-compatible” or “Auto”. The key goes only to your local server; with “Remember” ticked it is stored unencrypted in this app's local data so you don't have to retype it. For a local model (e.g. Ollama) use base URL http://localhost:11434/v1, any key, and your model name.</p>
+            <p id="key_status" class="hint key-status" role="status"></p>
+            <button type="button" id="remove_key" class="cta secondary small hidden">Remove saved key</button>
+            <p class="hint">Used when Translation is “OpenAI-compatible” or “Auto”, and sent only to the address in Base URL. For a local model (e.g. Ollama) use base URL http://localhost:11434/v1, any key, and your model name.</p>
           </details>
 
           <details class="advanced">

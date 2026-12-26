@@ -128,6 +128,13 @@ def smoke_test(speech: str | None) -> None:
         raise RuntimeError(f"{deno.path} is not the bundled one")
     subprocess.run([deno.path, "eval", "if ([1, 2].map((x) => x * 2)[1] !== 4) Deno.exit(1)"], check=True)
 
+    from desktop import keystore
+
+    os.environ["NEXADUB_KEY_SERVICE"] = "NexaDub smoke test"
+    if (keystore.save("dummy"), keystore.load(), keystore.delete(), keystore.load()) != (
+            "", ("dummy", ""), "", ("", "")):
+        raise RuntimeError("The password store doesn't work")
+
     base_url = start_server(find_free_port())
     for page in ("/", "/static/app.js", "/static/assets/logo.png", "/static/licenses.txt", "/api/app/info"):
         urllib.request.urlopen(base_url + page, timeout=10).read()

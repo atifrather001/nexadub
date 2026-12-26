@@ -12,6 +12,7 @@ import webbrowser
 from pathlib import Path
 from typing import Optional
 
+from desktop import keystore
 from desktop.updates import Updater
 from desktop.version import APP_NAME, APP_VERSION, REPO_URL, installer_name
 
@@ -84,6 +85,18 @@ class DesktopAPI:
             for window in list(webview.windows):
                 window.destroy()
         return self._updater.state()
+
+    # The saved key only travels over this bridge, never over the local web
+    # server, which other programs on the computer could call.
+    def save_key(self, key: str) -> dict:
+        return {"error": keystore.save(key), "store": keystore.STORE_NAME}
+
+    def load_key(self) -> dict:
+        key, error = keystore.load()
+        return {"key": key, "error": error}
+
+    def delete_key(self) -> dict:
+        return {"error": keystore.delete()}
 
     def open_link(self, kind: str) -> None:
         """Open one of the app's own links in the browser, or the output folder."""

@@ -5,3 +5,4 @@ mlx; sys_platform == "darwin" and platform_machine == "arm64"
 mlx-whisper; sys_platform == "darwin" and platform_machine == "arm64"
 # Runs YouTube's player scripts for yt-dlp; needed for signed-in downloads.
 deno>=2.9.8
+keyring>=25

@@ -1,7 +1,7 @@
 """Name, version and links. The one place the version number is set."""
 
 APP_NAME = "NexaDub"
-APP_VERSION = "2.1.2"
+APP_VERSION = "2.1.3"
 PUBLISHER = "NexaSecure Cloud and AI"
 TAGLINE = f"An App by {PUBLISHER}"
 COPYRIGHT = f"© 2026 {PUBLISHER}"
