@@ -1,9 +1,33 @@
 """Speech-to-text using faster-whisper (local, offline)."""
 from __future__ import annotations
 
+import ctypes
+import logging
+import sys
 import wave
 from pathlib import Path
 from typing import Callable, List, Optional
+
+# What faster-whisper needs from NVIDIA CUDA 12 / cuDNN 9. A graphics card and
+# its driver are not enough: these come with a separate download.
+_CUDA_DLLS = ("cublas64_12.dll", "cudnn_ops64_9.dll")
+
+
+def _usable_device(device: str) -> str:
+    """Return "cpu" when a Windows PC lacks the NVIDIA libraries, else ``device``.
+
+    "auto" picks the graphics card whenever there is one, and then fails in the
+    middle of the work ("Library cublas64_12.dll is not found"). A missing cuDNN
+    can even end the whole program, so look before trying.
+    """
+    if sys.platform != "win32" or device not in ("auto", "cuda"):
+        return device
+    try:
+        for name in _CUDA_DLLS:
+            ctypes.WinDLL(name, winmode=0)
+    except OSError:
+        return "cpu"
+    return device
 
 
 def _load_wav_16k_mono(audio_path: Path):
@@ -45,10 +69,23 @@ def transcribe(
     Returns ``(segments, info)`` where each segment is
     ``{"start": float, "end": float, "text": str}``.
     """
+    audio = _load_wav_16k_mono(audio_path)
+    device = _usable_device(device)
+    try:
+        return _run(audio, model_size, device, compute, language, progress)
+    except (RuntimeError, ValueError):
+        # Out of video memory, a driver that is too old, a broken CUDA install…
+        # The processor is slower but always works.
+        if device == "cpu":
+            raise
+        logging.exception("Transcription on %r failed, using the CPU", device)
+        return _run(audio, model_size, "cpu", compute, language, progress)
+
+
+def _run(audio, model_size, device, compute, language, progress) -> tuple[List[dict], dict]:
     from faster_whisper import WhisperModel
 
     model = WhisperModel(model_size, device=device, compute_type=compute)
-    audio = _load_wav_16k_mono(audio_path)
     lang = language or None
     generator, info = model.transcribe(
         audio,

@@ -133,7 +133,9 @@ def smoke_test(speech: str | None) -> None:
 
         with tempfile.TemporaryDirectory() as tmp:
             wav = extract_audio(cfg.ffmpeg, Path(speech), Path(tmp) / "audio.wav")
-            runs = [transcribe_faster_whisper(wav, "tiny", "auto", "int8", None)]
+            # "cuda" stands in for a PC with an NVIDIA card but no CUDA libraries:
+            # it has to end up on the CPU instead of failing.
+            runs = [transcribe_faster_whisper(wav, "tiny", d, "int8", None) for d in ("auto", "cuda")]
             if sys.platform == "darwin":
                 runs.append(transcribe_mlx(wav, "tiny", None))
         for segments, _ in runs:
