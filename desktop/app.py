@@ -63,7 +63,10 @@ async def _local_only(request: Request, call_next):
         origin is not None and origin != f"http://{host}"
     ):
         return Response("Forbidden", status_code=403)
-    return await call_next(request)
+    response = await call_next(request)
+    # The address stays the same after an update, so the page must not be cached.
+    response.headers.setdefault("Cache-Control", "no-cache")
+    return response
 
 
 manager = JobManager()

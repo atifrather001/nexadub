@@ -148,6 +148,7 @@ class DubbingPipeline:
                     cfg.whisper_compute,
                     cfg.source_language,
                     lambda p, m: self.emit("progress", stage="transcribe", percent=p, message=m),
+                    lambda m: self.emit("info", message=m),
                 )
             if not segments:
                 raise RuntimeError("No speech was detected in the video.")

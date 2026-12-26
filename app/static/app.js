@@ -32,6 +32,7 @@ if (player) {
 const downloadLink = document.getElementById("download");
 
 let currentJob = null;
+let appVersion = ""; // known in the desktop app
 const KEY_STORAGE = "urduDub.openaiKey";
 
 // True once pywebview has added its API, which can happen after this script runs.
@@ -212,6 +213,7 @@ form.addEventListener("submit", async (e) => {
   idle.classList.add("hidden");
   progressBox.classList.remove("hidden");
   logEl.innerHTML = "";
+  if (appVersion) logLine(`NexaDub ${appVersion}`);
   barFill.style.width = "0%";
   statusText.textContent = "Starting…";
   stages.querySelectorAll("li").forEach((li) => li.classList.remove("active", "done"));
@@ -364,6 +366,8 @@ fetch("/api/app/info")
   .then((r) => (r.ok ? r.json() : null))
   .then((info) => {
     if (!info) return;
+    appVersion = info.version;
+    document.getElementById("foot_version").textContent = `NexaDub ${info.version}`;
     const version = document.getElementById("about_version");
     version.textContent = `Version ${info.version}`;
     aboutInfo.textContent = info.details;

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import multiprocessing
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -46,6 +45,8 @@ def prepare_environment() -> None:
         path.insert(0, str(bundled))
         os.environ.setdefault("FFMPEG_PATH", str(bundled / f"ffmpeg{exe}"))
         os.environ.setdefault("FFPROBE_PATH", str(bundled / f"ffprobe{exe}"))
+    if (bundled / f"deno{exe}").exists():
+        os.environ["NEXADUB_DENO"] = str(bundled / f"deno{exe}")
     if sys.platform == "darwin":
         # Apps opened from Finder don't see Homebrew (yt-dlp can use its deno).
         path += [p for p in ("/opt/homebrew/bin", "/usr/local/bin") if p not in path]
@@ -120,10 +121,10 @@ def smoke_test(speech: str | None) -> None:
     from yt_dlp.utils._jsruntime import DenoJsRuntime
     from yt_dlp_ejs.yt import solver
 
-    deno = DenoJsRuntime().info
+    deno = DenoJsRuntime(os.environ.get("NEXADUB_DENO")).info
     if deno is None or not deno.supported or not solver.core() or not solver.lib():
         raise RuntimeError(f"YouTube helper missing: {deno}")
-    if getattr(sys, "frozen", False) and not Path(shutil.which(deno.path) or "").is_relative_to(sys._MEIPASS):  # type: ignore[attr-defined]
+    if getattr(sys, "frozen", False) and not Path(deno.path).is_relative_to(sys._MEIPASS):  # type: ignore[attr-defined]
         raise RuntimeError(f"{deno.path} is not the bundled one")
     subprocess.run([deno.path, "eval", "if ([1, 2].map((x) => x * 2)[1] !== 4) Deno.exit(1)"], check=True)
 
@@ -194,6 +195,9 @@ def main() -> None:
     )
     # Not private: the page keeps its settings in localStorage.
     webview.start(debug=False, private_mode=False, storage_path=str(DesktopConfig().app_dir / "webview"))
+    # Without this a dub in progress keeps the closed app running unseen, and an
+    # update can't replace its files.
+    os._exit(0)
 
 
 if __name__ == "__main__":

@@ -63,22 +63,28 @@ def transcribe(
     compute: str,
     language: str,
     progress: Optional[Callable[[float, str], None]] = None,
+    note: Callable[[str], None] = lambda message: None,
 ) -> tuple[List[dict], dict]:
     """Transcribe audio into timestamped segments.
+
+    ``note`` receives messages for the user's log.
 
     Returns ``(segments, info)`` where each segment is
     ``{"start": float, "end": float, "text": str}``.
     """
     audio = _load_wav_16k_mono(audio_path)
-    device = _usable_device(device)
+    wanted, device = device, _usable_device(device)
+    if device != wanted:
+        note("NVIDIA CUDA 12 libraries not found: transcribing on the processor.")
     try:
         return _run(audio, model_size, device, compute, language, progress)
-    except (RuntimeError, ValueError):
+    except Exception as exc:  # noqa: BLE001
         # Out of video memory, a driver that is too old, a broken CUDA install…
         # The processor is slower but always works.
         if device == "cpu":
             raise
         logging.exception("Transcription on %r failed, using the CPU", device)
+        note(f"The graphics card couldn't be used ({exc}): transcribing on the processor.")
         return _run(audio, model_size, "cpu", compute, language, progress)
 
 

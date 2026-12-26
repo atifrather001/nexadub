@@ -5,6 +5,7 @@ code path works for "any platform" that yt-dlp understands.
 """
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path
 from typing import Callable, Optional, Tuple
@@ -101,6 +102,8 @@ def download_video(
         "retries": 3,
     }
 
+    if os.environ.get("NEXADUB_DENO"):  # the one inside the desktop app
+        opts["js_runtimes"] = {"deno": {"path": os.environ["NEXADUB_DENO"]}}
     if proxy:
         opts["proxy"] = proxy
     if cookies_file:
