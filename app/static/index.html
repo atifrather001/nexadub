@@ -161,28 +161,30 @@
             <p class="hint">SRT files (Urdu, bilingual, source) are always generated. Soft subtitles add a toggle-able track; hard subtitles are burned into the picture. TTS speedup shortens clips that spill past the next segment.</p>
           </details>
 
-          <details class="advanced">
-            <summary>YouTube cookies — fixes “Sign in to confirm you're not a bot”</summary>
+          <details class="advanced" id="youtube_signin">
+            <summary>YouTube sign-in: for when YouTube says “Sign in to confirm you're not a bot”</summary>
+            <p class="hint">Off unless you choose something here. NexaDub then downloads with your own YouTube sign-in, read from your browser or a file. It stays on this computer and is only sent to YouTube. YouTube can limit or ban accounts that download a lot, so use it only when you need it, or use a spare account.</p>
             <label class="field">
-              <span class="field-label">cookies.txt file</span>
-              <div class="with-button">
-                <input type="text" id="cookies_file" placeholder="/path/to/cookies.txt" />
-                <button type="button" id="select_cookies" class="cta secondary small desktop-only">📁 Select</button>
-              </div>
-            </label>
-            <label class="field">
-              <span class="field-label">Or load cookies from your browser</span>
+              <span class="field-label">Use the sign-in from this browser</span>
               <select id="cookies_browser">
                 <option value="" selected>Off</option>
+                <option value="firefox">Firefox</option>
                 <option value="chrome">Chrome</option>
                 <option value="safari">Safari</option>
-                <option value="firefox">Firefox</option>
                 <option value="edge">Edge</option>
                 <option value="brave">Brave</option>
                 <option value="chromium">Chromium</option>
               </select>
             </label>
-            <p class="hint">If YouTube says “Sign in to confirm you're not a bot”, export a cookies.txt from a logged-in YouTube tab (e.g. the “Get cookies.txt LOCALLY” extension), or pick the browser you're signed in with. Cookies are used only locally for the download.</p>
+            <p class="hint windows-only">On Windows only Firefox works: Chrome, Edge and Brave lock their sign-in so other apps can't read it. Sign in to YouTube in Firefox, then choose it here. For the others, use a cookies.txt file.</p>
+            <label class="field">
+              <span class="field-label">Or use a cookies.txt file</span>
+              <div class="with-button">
+                <input type="text" id="cookies_file" placeholder="cookies.txt" />
+                <button type="button" id="select_cookies" class="cta secondary small desktop-only">📁 Select</button>
+              </div>
+            </label>
+            <p class="hint">To make one: open a private window in your browser, sign in to YouTube, export the cookies with an extension such as “Get cookies.txt LOCALLY”, then close that window. Keep the file private: anyone who has it can use your account.</p>
           </details>
 
           <div class="row">
@@ -235,6 +237,7 @@
         </div>
 
         <div id="error" class="error hidden"></div>
+        <button type="button" id="show_signin" class="cta secondary small hidden">Set up YouTube sign-in</button>
       </section>
 
       <section id="result" class="card result-card hidden">

@@ -429,7 +429,7 @@ async def start_dub(request: Request) -> dict:
             import traceback
 
             job.error = f"{exc}\n{traceback.format_exc()}"
-            job.emit("error", message=str(exc))
+            job.emit("error", message=str(exc), code=getattr(exc, "code", ""))
 
     asyncio.create_task(_run())
     return {"job_id": job.id}

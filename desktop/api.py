@@ -96,14 +96,16 @@ class DesktopAPI:
         elif kind == "issue":
             webbrowser.open(f"{REPO_URL}/issues/new")
 
-    def select_file(self) -> Optional[str]:
-        """Open a file selection dialog and return the selected file path.
+    def select_file(self, kind: str = "media") -> Optional[str]:
+        """Open a file dialog for a video ("media") or a "cookies" text file.
 
         On macOS, uses AppleScript to show a native file picker.
         Falls back to an empty string on other platforms.
         """
         import sys
 
+        if sys.platform == "win32" and kind == "cookies":
+            return _windows_dialog("open", "Select cookies.txt", "Text files|*.txt|All files|*.*")
         if sys.platform == "win32":
             return _windows_dialog(
                 "open",
@@ -113,11 +115,12 @@ class DesktopAPI:
         if sys.platform != "darwin":
             return None
 
-        script = (
-            'POSIX path of (choose file with prompt '
-            '"Select video or audio file to dub" '
-            'of type {"public.movie", "public.audio", "public.item"})'
+        prompt, types = (
+            ("Select cookies.txt", '{"public.text"}')
+            if kind == "cookies"
+            else ("Select video or audio file to dub", '{"public.movie", "public.audio", "public.item"}')
         )
+        script = f'POSIX path of (choose file with prompt "{prompt}" of type {types})'
         try:
             result = subprocess.run(
                 ["osascript", "-e", script],

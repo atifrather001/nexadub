@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import multiprocessing
 import os
+import shutil
 import sys
 from pathlib import Path
 
@@ -114,6 +115,17 @@ def smoke_test(speech: str | None) -> None:
         if getattr(sys, "frozen", False) and not Path(tool).is_relative_to(sys._MEIPASS):  # type: ignore[attr-defined]
             raise RuntimeError(f"{tool} is not the bundled one")
         subprocess.run([tool, "-version"], check=True, capture_output=True)
+
+    # YouTube downloads with a sign-in need deno and the scripts it runs.
+    from yt_dlp.utils._jsruntime import DenoJsRuntime
+    from yt_dlp_ejs.yt import solver
+
+    deno = DenoJsRuntime().info
+    if deno is None or not deno.supported or not solver.core() or not solver.lib():
+        raise RuntimeError(f"YouTube helper missing: {deno}")
+    if getattr(sys, "frozen", False) and not Path(shutil.which(deno.path) or "").is_relative_to(sys._MEIPASS):  # type: ignore[attr-defined]
+        raise RuntimeError(f"{deno.path} is not the bundled one")
+    subprocess.run([deno.path, "eval", "if ([1, 2].map((x) => x * 2)[1] !== 4) Deno.exit(1)"], check=True)
 
     base_url = start_server(find_free_port())
     for page in ("/", "/static/app.js", "/static/assets/logo.png", "/static/licenses.txt", "/api/app/info"):

@@ -155,7 +155,7 @@ async def start_dub(request: Request) -> dict:
             )
         except Exception as exc:  # noqa: BLE001 - surface any failure to the UI
             job.error = str(exc)
-            job.emit("error", message=str(exc))
+            job.emit("error", message=str(exc), code=getattr(exc, "code", ""))
 
     asyncio.create_task(_run())
     return {"job_id": job.id}

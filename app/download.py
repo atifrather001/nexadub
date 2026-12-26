@@ -5,6 +5,7 @@ code path works for "any platform" that yt-dlp understands.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import Callable, Optional, Tuple
 
@@ -12,7 +13,39 @@ import yt_dlp
 
 
 class DownloadError(Exception):
-    pass
+    """A failure whose message is shown to the user.
+
+    ``code`` "youtube_signin" makes the page offer the sign-in options.
+    """
+
+    def __init__(self, message: str, code: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def explain(error: Exception, cookies_file: str | None, cookies_browser: str | None) -> DownloadError:
+    """Turn a yt-dlp error into plain language."""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", str(error)).removeprefix("ERROR: ").strip()
+    low = text.lower()
+    browser = (cookies_browser or "").capitalize()
+    if "not a bot" in low:
+        if cookies_file or cookies_browser:
+            source = "cookies.txt file" if cookies_file else f"{browser} sign-in"
+            return DownloadError(
+                f"YouTube didn't accept your {source}. It may have expired or belong to a browser "
+                "that isn't signed in to YouTube. Sign in again there, then try once more.", "youtube_signin")
+        return DownloadError(
+            "YouTube wants you to sign in before it lets this video be downloaded. It does this for some "
+            "videos and connections, and it can come and go. Try again later, or let NexaDub use your own "
+            "YouTube sign-in.", "youtube_signin")
+    if "netscape format" in low:
+        return DownloadError(
+            "The cookies.txt file can't be read. Export it again in Netscape format.", "youtube_signin")
+    if cookies_browser and ("cookie" in low or "dpapi" in low):
+        return DownloadError(
+            f"NexaDub couldn't read the YouTube sign-in from {browser}. Check that {browser} is installed and "
+            "signed in to YouTube, or use a cookies.txt file.", "youtube_signin")
+    return DownloadError(f"The video couldn't be downloaded. {text}")
 
 
 def download_video(
@@ -71,6 +104,8 @@ def download_video(
     if proxy:
         opts["proxy"] = proxy
     if cookies_file:
+        if not Path(cookies_file).is_file():
+            raise DownloadError(f"The cookies.txt file isn't there: {cookies_file}", "youtube_signin")
         opts["cookiefile"] = cookies_file
     if cookies_browser:
         opts["cookiesfrombrowser"] = (cookies_browser,)
@@ -84,8 +119,11 @@ def download_video(
 
         opts["match_filter"] = match_filter
 
-    with yt_dlp.YoutubeDL(opts) as ydl:
-        info = ydl.extract_info(url, download=True)
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            info = ydl.extract_info(url, download=True)
+    except Exception as exc:  # noqa: BLE001 - cookie errors come in many types
+        raise explain(exc, cookies_file, cookies_browser) from exc
 
     title = (info or {}).get("title") or "video"
 

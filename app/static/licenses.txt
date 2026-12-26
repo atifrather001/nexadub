@@ -101,6 +101,8 @@ typing_extensions: PSF-2.0 (https://github.com/python/typing_extensions/issues)
 urllib3: MIT (https://github.com/urllib3/urllib3/blob/main/CHANGES.rst)
 uvicorn: BSD-3-Clause (https://github.com/Kludex/uvicorn/releases)
 yarl: Apache-2.0 (https://github.com/aio-libs/yarl)
+deno: MIT (https://deno.com)
+yt-dlp-ejs: Unlicense, with MIT and ISC parts (https://github.com/yt-dlp/ejs)
 yt-dlp: Unlicense (https://github.com/yt-dlp/yt-dlp#readme)
 
 

@@ -9,6 +9,13 @@ const statusText = document.getElementById("status-text");
 const stages = document.getElementById("stages");
 const logEl = document.getElementById("log");
 const errorEl = document.getElementById("error");
+const showSignin = document.getElementById("show_signin");
+showSignin.addEventListener("click", () => {
+  const section = document.getElementById("youtube_signin");
+  section.open = true;
+  section.scrollIntoView({ behavior: "smooth", block: "center" });
+  document.getElementById("cookies_browser").focus({ preventScroll: true });
+});
 const resultBox = document.getElementById("result");
 const player = document.getElementById("player");
 const playerNote = document.getElementById("player-note");
@@ -176,7 +183,8 @@ function handleEvent(ev) {
     submitBtn.textContent = "Start dubbing";
     loadHistory();
   } else if (type === "error") {
-    errorEl.textContent = `Error: ${ev.message}`;
+    errorEl.textContent = ev.message;
+    showSignin.classList.toggle("hidden", ev.code !== "youtube_signin");
     errorEl.classList.remove("hidden");
     submitBtn.disabled = false;
     submitBtn.textContent = "Start dubbing";
@@ -195,6 +203,7 @@ form.addEventListener("submit", async (e) => {
   // reset UI
   errorEl.classList.add("hidden");
   errorEl.textContent = "";
+  showSignin.classList.add("hidden");
   resultBox.classList.add("hidden");
   player.removeAttribute("src");
   player.classList.remove("hidden");
@@ -289,10 +298,10 @@ form.addEventListener("submit", async (e) => {
 });
 
 // File pickers: hidden by .desktop-only until the desktop API is there.
-for (const [buttonId, inputId] of [["select_file", "url"], ["select_cookies", "cookies_file"]]) {
+for (const [buttonId, inputId, kind] of [["select_file", "url", "media"], ["select_cookies", "cookies_file", "cookies"]]) {
   document.getElementById(buttonId).addEventListener("click", async () => {
     try {
-      const path = await window.pywebview.api.select_file();
+      const path = await window.pywebview.api.select_file(kind);
       if (path) document.getElementById(inputId).value = path;
     } catch (err) {
       console.error("File selection failed:", err);
@@ -472,13 +481,12 @@ fetch("/api/system/info")
   .then((r) => (r.ok ? r.json() : null))
   .then((info) => {
     if (!info) return;
-    if (info.platform && info.platform !== "Darwin") {
-      const sel = document.getElementById("cookies_browser");
-      if (sel) {
-        const safariOpt = sel.querySelector('option[value="safari"]');
-        if (safariOpt) safariOpt.remove();
-      }
+    // Browsers whose sign-in yt-dlp can't read there (Chrome's app-bound encryption).
+    const unreadable = { Windows: ["chrome", "edge", "brave", "chromium", "safari"], Linux: ["safari"] }[info.platform] || [];
+    for (const name of unreadable) {
+      document.querySelector(`#cookies_browser option[value="${name}"]`).remove();
     }
+    document.body.classList.toggle("windows", info.platform === "Windows");
     document.getElementById("setting_output_dir").value = info.output_dir || "";
     if (info.mlx_available === false) {
       for (const id of ["use_mlx", "setting_use_mlx"]) {

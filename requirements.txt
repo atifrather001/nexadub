@@ -1,4 +1,4 @@
-yt-dlp>=2024.0.0
+yt-dlp[default]>=2026.12.12
 faster-whisper>=1.0.0
 edge-tts>=6.1.0
 deep-translator>=1.11.4

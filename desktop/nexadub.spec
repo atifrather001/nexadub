@@ -5,6 +5,7 @@ import importlib.util
 import os
 import sys
 
+from deno import find_deno_bin
 from PyInstaller.utils.hooks import collect_data_files, collect_submodules
 
 ROOT = os.path.abspath(".")
@@ -17,6 +18,7 @@ vendor = os.path.join(ROOT, "vendor", sys.platform)
 
 # ffmpeg and ffprobe ship with the app (desktop/fetch_ffmpeg.py downloads them).
 binaries = [(os.path.join(vendor, name), "bin") for name in os.listdir(vendor)]
+binaries.append((find_deno_bin(), "bin"))
 datas = [
     (os.path.join(ROOT, "app", "static"), "app/static"),
     (os.path.join(ROOT, "app", "fonts"), "app/fonts"),
@@ -27,7 +29,7 @@ datas = [
 datas += collect_data_files("faster_whisper")
 
 hiddenimports = [
-    "yt_dlp", "faster_whisper", "edge_tts", "gtts", "webview", "desktop.models",
+    "yt_dlp", "faster_whisper", "edge_tts", "gtts", "webview", "desktop.models", "yt_dlp_ejs.yt.solver",
 ] + collect_submodules("uvicorn")
 
 if MAC:
