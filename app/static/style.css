@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --bg: #0e1013;
   --bg-2: #16191f;
   --card: #1b1f27;
@@ -274,7 +275,7 @@ dialog.modal::backdrop {
 .about-main h2 { margin: 12px 0 2px; font-size: 24px; }
 .about-version { color: var(--muted); font-size: 14px; }
 .about-update { margin-top: 12px; }
-.update-text { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.about-main .update-text, .update-text { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
 .update-text:empty { display: none; }
 .update-text.failed { color: #ffb3b8; }
 .about-main .about-tagline { margin-top: 14px; color: #ffa858; font-weight: 600; font-size: 14px; }

@@ -65,6 +65,9 @@ def find_free_port() -> int:
     """Return the usual port, or any free one when it is taken."""
     for port in (PREFERRED_PORT, 0):
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+            if sys.platform != "win32":
+                # Reopening right after quitting must get the same port again.
+                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             try:
                 s.bind(("127.0.0.1", port))
                 return s.getsockname()[1]

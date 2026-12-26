@@ -8,7 +8,7 @@ generates natural Urdu speech, and merges it back onto the video.
 ![pipeline](https://img.shields.io/badge/pipeline-download%20%E2%86%92%20transcribe%20%E2%86%92%20translate%20%E2%86%92%20TTS%20%E2%86%92%20mux-4f8cff)
 
 <div align="center">
-  <img src="desktop/assets/nexa_logo.svg" alt="NexaDub logo" width="120" />
+  <img src="app/static/assets/logo.png" alt="NexaDub logo" width="180" />
 </div>
 
 ## How it works
@@ -92,26 +92,31 @@ adds Mac Studio–specific features:
 | Data stored in `~/Library/Application Support/NexaDub` | ✅ | `./data` |
 | Batch / folder processing | ❌ (one file per job) | ❌ (one URL per job) |
 
-### Build and run (Mac Studio)
+### Install
 
-```bash
-cd urdu-dub
-./desktop/build_mac.sh
-open desktop/dist/NexaDub.app
-```
+Download the installer from the [latest release](https://github.com/atifrather001/nexadub/releases/latest):
 
-Or run from source:
+- **Mac (Apple Silicon):** open `NexaDub-<version>-macOS-arm64.dmg` and drag NexaDub into Applications.
+- **Windows 11 (x64):** run `NexaDub-<version>-Windows-x64-Setup.exe`. It installs for the current
+  user, with a Start menu entry and an uninstaller.
 
-```bash
-cd urdu-dub
-.venv/bin/python desktop/run.py
-```
+ffmpeg is included. The installers are not signed with a paid certificate, so the first time macOS asks
+you to allow NexaDub in System Settings › Privacy & Security, and Windows SmartScreen needs
+**More info › Run anyway**.
 
-### Windows (via GitHub Actions)
+**Check for Updates** (in About and Settings) downloads the newest installer from GitHub Releases into
+Downloads, verifies its SHA-256 and opens it.
 
-Windows `.exe` builds are produced automatically by
-`.github/workflows/build-windows.yml` on every push to `main`. Download the
-`nexa-dub-windows.zip` artifact from the Actions tab.
+### Build the installers
+
+The version number is in `desktop/version.py`. Release files must keep the names the scripts give them,
+because Check for Updates looks for them.
+
+- **Mac**, on the Mac Studio: `bash desktop/build_mac.sh` creates `dist/NexaDub-<version>-macOS-arm64.dmg`.
+- **Windows**, on GitHub: `gh workflow run build-windows.yml --ref <branch>`, then download the
+  `NexaDub-Windows-x64` artifact. The workflow also installs, runs, upgrades and removes the app.
+
+Run from source: `.venv/bin/python desktop/run.py`
 
 ### Desktop environment variables
 
@@ -211,10 +216,12 @@ urdu-dub/
 │   ├── config.py        # desktop configuration (app support dirs)
 │   ├── models.py        # MLX Whisper + Ollama translation
 │   ├── fileio.py        # local file handling
-│   ├── urudub.spec      # PyInstaller spec for .app / .exe
-│   ├── build_mac.sh     # macOS build script
-│   ├── assets/
-│   │   └── nexa_logo.svg # NexaDub logo
+│   ├── updates.py       # Check for Updates
+│   ├── version.py       # version number, links, installer names
+│   ├── nexadub.spec     # PyInstaller spec for .app / .exe
+│   ├── build_mac.sh     # Mac installer
+│   ├── build_windows.ps1 # Windows installer
+│   ├── assets/          # app icons
 │   └── __init__.py
 ├── requirements.txt
 ├── run.sh
@@ -238,7 +245,7 @@ urdu-dub/
 
 ## Copyright
 
-© 2024 NexaDub. All rights reserved.
+© 2026 NexaSecure Cloud and AI
 
 [yt-dlp]: https://github.com/yt-dlp/yt-dlp
 [faster-whisper]: https://github.com/SYSTRAN/faster-whisper
