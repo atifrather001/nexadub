@@ -24,17 +24,6 @@ def _app_dir() -> Path:
 
 
 @dataclass
-class AppMetadata:
-    """Application metadata for NexaDub."""
-    name: str = "NexaDub"
-    version: str = "2.0.0"
-    description: str = "Dub any video into Urdu"
-    copyright: str = "© 2024 NexaDub. All rights reserved."
-    author: str = "NexaDub"
-    website: str = "https://nexa-dub.com"
-
-
-@dataclass
 class DesktopConfig:
     """Configuration for the desktop app."""
 

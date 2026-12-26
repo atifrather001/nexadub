@@ -29,10 +29,10 @@ html, body {
   padding: 40px 20px 60px;
 }
 
-.hero { text-align: center; margin-bottom: 28px; }
+.hero { position: relative; text-align: center; margin-bottom: 28px; }
 .hero h1 { font-size: 44px; margin: 0; letter-spacing: -0.5px; }
 .hero h1 span {
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+  background: linear-gradient(90deg, #ffb27a, #ff8a3d);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
@@ -45,17 +45,15 @@ html, body {
    margin-bottom: 10px;
  }
  .hero-content .logo {
-   width: 64px;
-   height: 64px;
-   border-radius: 16px;
-   filter: drop-shadow(0 4px 12px rgba(99,102,241,0.4));
+   width: 104px;
+   height: 104px;
  }
- .hero-text { text-align: center; }
+ .hero-text { text-align: left; }
  .hero-actions {
+   position: absolute;
+   top: 0; right: 0;
    display: flex;
-   gap: 10px;
-   justify-content: center;
-   margin-top: 12px;
+   gap: 8px;
  }
 .tagline { color: var(--muted); margin: 8px 0 0; font-size: 16px; }
 
@@ -260,69 +258,75 @@ dialog.modal::backdrop {
 }
 
 /* About dialog */
-.about-header {
+.about-main {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 16px;
-  padding: 24px;
-  border-bottom: 1px solid var(--border);
+  text-align: center;
+  padding: 32px 28px 24px;
+  max-height: 88vh;
+  overflow-y: auto;
 }
-.about-logo {
-  width: 64px;
-  height: 64px;
-  border-radius: 16px;
-}
-.about-title h2 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-}
-.about-version {
-  margin: 4px 0 0;
+.about-main[hidden] { display: none; }
+.about-main p { margin: 0; }
+.about-close { position: absolute; top: 12px; right: 12px; }
+.about-logo { width: 132px; height: 132px; flex: 0 0 auto; }
+.about-main h2 { margin: 12px 0 2px; font-size: 24px; }
+.about-version { color: var(--muted); font-size: 14px; }
+.about-update { margin-top: 12px; }
+.update-text { margin: 6px 0 0; color: var(--muted); font-size: 13px; }
+.update-text:empty { display: none; }
+.update-text.failed { color: #ffb3b8; }
+.about-main .about-tagline { margin-top: 14px; color: #ffa858; font-weight: 600; font-size: 14px; }
+.about-main .about-description { margin-top: 8px; color: var(--muted); font-size: 14px; line-height: 1.6; }
+.about-buttons { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: 100%; margin-top: 18px; }
+.about-buttons .cta.small { width: 100%; }
+.about-info {
+  width: 100%;
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  background: var(--bg-2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
   color: var(--muted);
-  font-size: 13px;
+  font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  text-align: left;
+  white-space: pre-wrap;
 }
-.about-body {
-  padding: 24px;
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-.about-description {
-  margin: 0;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.6;
-}
-.about-divider {
-  border: none;
-  border-top: 1px solid var(--border);
-  margin: 0;
-}
-.about-details {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-.about-details p {
-  margin: 0;
-  font-size: 13px;
-  color: var(--muted);
-}
-.about-copyright {
-  margin: 0;
-  font-size: 12px;
-  color: var(--muted);
-}
-.about-footer {
-  justify-content: center;
-}
+.about-info.licenses { max-height: 58vh; overflow-y: auto; margin-bottom: 14px; }
+.about-copy { margin-top: 8px; background: none; border: 0; color: var(--muted); font-size: 13px; cursor: pointer; }
+.about-copy:hover { color: var(--text); }
+.about-main .about-copyright { margin-top: 14px; font-size: 12px; line-height: 1.7; color: var(--muted); }
 
 /* Settings dialog */
-.settings-section {
+.settings-update {
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   margin-bottom: 18px;
 }
-.settings-section:last-child { margin-bottom: 0; }
+
+/* Controls that need the desktop app (body.desktop is set by app.js) */
+.desktop-only { display: none; }
+body.desktop .desktop-only { display: block; }
+body.desktop .settings-update, body.desktop .field.desktop-only { display: flex; }
+
+.icon-btn {
+  display: grid;
+  place-items: center;
+  width: 40px; height: 40px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+  color: var(--text);
+  cursor: pointer;
+}
+.icon-btn:hover { border-color: var(--accent); }
+.icon-btn:focus-visible, .cta:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.icon-btn svg {
+  width: 20px; height: 20px;
+  fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round;
+}
 
 .with-button { display: flex; gap: 8px; align-items: center; }
 .with-button select { flex: 1; }

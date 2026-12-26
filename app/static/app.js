@@ -27,15 +27,8 @@ const downloadLink = document.getElementById("download");
 let currentJob = null;
 const KEY_STORAGE = "urduDub.openaiKey";
 
-// Detect if running inside pywebview desktop
-let useDesktopApi = false;
-try {
-  if (window.pywebview && window.pywebview.api) {
-    useDesktopApi = true;
-  }
-} catch (err) {
-  /* not in pywebview */
-}
+// True once pywebview has added its API, which can happen after this script runs.
+const isDesktop = () => Boolean(window.pywebview && window.pywebview.api && window.pywebview.api.select_file);
 
 // Restore saved OpenAI key as you type (only when "remember" is ticked)
 try {
@@ -196,7 +189,7 @@ form.addEventListener("submit", async (e) => {
   e.preventDefault();
   const urlInput = document.getElementById("url").value.trim();
   const url = urlInput.startsWith("http") ? urlInput : "";
-  const local_file = urlInput.startsWith("/") ? urlInput : "";
+  const local_file = url ? "" : urlInput; // "/Users/…" on a Mac, "C:\\…" on Windows
   if (!url && !local_file) return;
 
   // reset UI
@@ -226,6 +219,8 @@ form.addEventListener("submit", async (e) => {
     source_lang: document.getElementById("source_lang").value,
     max_height: document.getElementById("max_height").value,
     tts_backend: document.getElementById("tts_backend").value,
+    tts_rate: readSettings().tts_rate,
+    tts_volume: readSettings().tts_volume,
     openai_api_key: document.getElementById("openai_api_key").value.trim(),
     openai_base_url: document.getElementById("openai_base_url").value.trim(),
     openai_model: document.getElementById("openai_model").value.trim(),
@@ -293,36 +288,16 @@ form.addEventListener("submit", async (e) => {
   }
 });
 
-// Wire up the local file selector button (desktop only)
-const selectFileBtn = document.getElementById("select_file");
-if (selectFileBtn && useDesktopApi) {
-  selectFileBtn.addEventListener("click", async () => {
+// File pickers: hidden by .desktop-only until the desktop API is there.
+for (const [buttonId, inputId] of [["select_file", "url"], ["select_cookies", "cookies_file"]]) {
+  document.getElementById(buttonId).addEventListener("click", async () => {
     try {
       const path = await window.pywebview.api.select_file();
-      if (path) {
-        document.getElementById("url").value = path;
-      }
+      if (path) document.getElementById(inputId).value = path;
     } catch (err) {
       console.error("File selection failed:", err);
     }
   });
-} else if (selectFileBtn) {
-  // Not running inside pywebview desktop
-  selectFileBtn.style.display = "none";
-}
-
-const selectCookiesBtn = document.getElementById("select_cookies");
-if (selectCookiesBtn && useDesktopApi) {
-  selectCookiesBtn.addEventListener("click", async () => {
-    try {
-      const path = await window.pywebview.api.select_file();
-      if (path) document.getElementById("cookies_file").value = path;
-    } catch (err) {
-      console.error("Cookie file selection failed:", err);
-    }
-  });
-} else if (selectCookiesBtn) {
-  selectCookiesBtn.style.display = "none";
 }
 
 loadHistory();
@@ -333,101 +308,163 @@ document.getElementById("listen").addEventListener("click", () => {
   audio.play().catch(() => {});
 });
 
-// --- About dialog ---
+// --- Dialogs ---
 const aboutDialog = document.getElementById("about_dialog");
-const btnAbout = document.getElementById("btn_about");
-const btnAboutClose = document.getElementById("btn_about_close");
-
-if (btnAbout && aboutDialog && btnAboutClose) {
-  btnAbout.addEventListener("click", () => {
-    fetch("/api/app/info")
-      .then((r) => r.json())
-      .then((info) => {
-        document.querySelector("#about_dialog h2").textContent = info.name || "NexaDub";
-        document.querySelector("#about_dialog .about-version").textContent = `Version ${info.version || "2.0.0"}`;
-        document.querySelector("#about_dialog .about-copyright").textContent = info.copyright || "© 2024 NexaDub. All rights reserved.";
-        document.querySelector("#about_dialog .about-description").textContent = info.description || "Dub any video into Urdu — automatically.";
-      })
-      .catch(() => {});
-    aboutDialog.showModal();
-  });
-  btnAboutClose.addEventListener("click", () => aboutDialog.close());
-  aboutDialog.addEventListener("click", (e) => {
-    if (e.target === aboutDialog) aboutDialog.close();
-  });
-}
-
-// --- Settings dialog ---
 const settingsDialog = document.getElementById("settings_dialog");
-const btnSettings = document.getElementById("btn_settings");
-const btnSettingsClose = document.getElementById("btn_settings_close");
-const btnSettingsCancel = document.getElementById("btn_settings_cancel");
-const btnSettingsSave = document.getElementById("btn_settings_save");
-
-if (btnSettings && settingsDialog) {
-  btnSettings.addEventListener("click", () => settingsDialog.showModal());
-  btnSettingsClose.addEventListener("click", () => settingsDialog.close());
-  btnSettingsCancel.addEventListener("click", () => settingsDialog.close());
-  settingsDialog.addEventListener("click", (e) => {
-    if (e.target === settingsDialog) settingsDialog.close();
-  });
-
-  btnSettingsSave.addEventListener("click", () => {
-    const settings = {
-      whisper_model: document.getElementById("setting_whisper_model").value,
-      translation_backend: document.getElementById("setting_translation_backend").value,
-      ollama_base_url: document.getElementById("setting_ollama_base_url").value.trim(),
-      ollama_model: document.getElementById("setting_ollama_model").value.trim(),
-      tts_backend: document.getElementById("setting_tts_backend").value,
-      tts_voice: document.getElementById("setting_tts_voice").value,
-      tts_rate: document.getElementById("setting_tts_rate").value.trim(),
-      tts_volume: document.getElementById("setting_tts_volume").value.trim(),
-      glossary: document.getElementById("setting_glossary").value.trim(),
-      proxy: document.getElementById("setting_proxy").value.trim(),
-      max_height: document.getElementById("setting_max_height").value,
-      use_mlx: document.getElementById("setting_use_mlx").checked,
-      tts_speedup: document.getElementById("setting_tts_speedup").checked,
-      llm_correct: document.getElementById("setting_llm_correct").checked,
-    };
-    try {
-      localStorage.setItem("nexaDub.settings", JSON.stringify(settings));
-    } catch (err) {
-      /* ignore */
-    }
-    settingsDialog.close();
-  });
-
-  btnSettings.addEventListener("click", () => {
-    try {
-      const saved = localStorage.getItem("nexaDub.settings");
-      if (saved) {
-        const s = JSON.parse(saved);
-        const map = {
-          setting_whisper_model: s.whisper_model,
-          setting_translation_backend: s.translation_backend,
-          setting_ollama_base_url: s.ollama_base_url,
-          setting_ollama_model: s.ollama_model,
-          setting_tts_backend: s.tts_backend,
-          setting_tts_voice: s.tts_voice,
-          setting_tts_rate: s.tts_rate,
-          setting_tts_volume: s.tts_volume,
-          setting_glossary: s.glossary,
-          setting_proxy: s.proxy,
-          setting_max_height: s.max_height,
-        };
-        for (const [id, val] of Object.entries(map)) {
-          const el = document.getElementById(id);
-          if (el && val !== undefined) el.value = val;
-        }
-        document.getElementById("setting_use_mlx").checked = s.use_mlx === true;
-        document.getElementById("setting_tts_speedup").checked = s.tts_speedup === true;
-        document.getElementById("setting_llm_correct").checked = s.llm_correct === true;
-      }
-    } catch (err) {
-      /* ignore */
-    }
+for (const dialog of [aboutDialog, settingsDialog]) {
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
   });
 }
+
+// --- About ---
+const aboutMain = aboutDialog.querySelector(".about-main");
+const licensesPane = document.getElementById("about_licenses");
+const aboutInfo = document.getElementById("about_info");
+const copyInfo = document.getElementById("btn_copy_info");
+
+function showLicenses(show) {
+  aboutMain.hidden = show;
+  licensesPane.hidden = !show;
+}
+
+document.getElementById("btn_about").addEventListener("click", () => {
+  showLicenses(false);
+  aboutDialog.showModal();
+});
+document.getElementById("btn_about_close").addEventListener("click", () => aboutDialog.close());
+document.getElementById("btn_licenses_back").addEventListener("click", () => showLicenses(false));
+document.getElementById("btn_licenses").addEventListener("click", async () => {
+  const box = document.getElementById("licenses_text");
+  box.textContent = await fetch("/static/licenses.txt").then((r) => r.text()).catch(() => "Could not load the licenses.");
+  showLicenses(true);
+});
+copyInfo.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(aboutInfo.textContent);
+    copyInfo.textContent = "Copied";
+  } catch (err) {
+    window.getSelection().selectAllChildren(aboutInfo);
+    copyInfo.textContent = "Press Ctrl+C or ⌘C to copy";
+  }
+  setTimeout(() => { copyInfo.textContent = "Copy version info"; }, 2000);
+});
+
+// The web server has no such endpoint; the version lines just stay hidden there.
+fetch("/api/app/info")
+  .then((r) => (r.ok ? r.json() : null))
+  .then((info) => {
+    if (!info) return;
+    const version = document.getElementById("about_version");
+    version.textContent = `Version ${info.version}`;
+    aboutInfo.textContent = info.details;
+    version.hidden = aboutInfo.hidden = copyInfo.hidden = false;
+  })
+  .catch(() => {});
+
+const REPO_URL = "https://github.com/atifrather001/nexadub";
+for (const button of document.querySelectorAll("[data-link]")) {
+  button.addEventListener("click", () => {
+    const kind = button.dataset.link;
+    if (isDesktop()) window.pywebview.api.open_link(kind);
+    else window.open(kind === "issue" ? `${REPO_URL}/issues/new` : REPO_URL, "_blank", "noopener");
+  });
+}
+
+// --- Check for updates (desktop): the work happens in desktop/updates.py ---
+let updateTimer = null;
+
+function showUpdate(state) {
+  for (const button of document.querySelectorAll("[data-update-button]")) {
+    button.textContent = state.button;
+    button.dataset.action = state.action;
+  }
+  for (const text of document.querySelectorAll("[data-update-text]")) {
+    text.textContent = state.text;
+    text.classList.toggle("failed", state.status === "error");
+  }
+  clearTimeout(updateTimer);
+  if (state.status === "checking" || state.status === "downloading") {
+    updateTimer = setTimeout(async () => showUpdate(await window.pywebview.api.update_state()), 300);
+  }
+}
+for (const button of document.querySelectorAll("[data-update-button]")) {
+  button.addEventListener("click", async () => {
+    showUpdate(await window.pywebview.api.update_act(button.dataset.action || "run"));
+  });
+}
+
+// --- Settings: defaults that fill in the main form ---
+const SETTINGS_KEY = "nexaDub.settings";
+// settings dialog field -> main form field
+const SETTING_FIELDS = {
+  whisper_model: "model",
+  translation_backend: "backend",
+  ollama_base_url: "ollama_base_url",
+  ollama_model: "ollama_model",
+  tts_backend: "tts_backend",
+  tts_voice: "voice",
+  tts_rate: null, // no field in the form; sent with each dub
+  tts_volume: null,
+  glossary: "glossary",
+  proxy: "proxy",
+  max_height: "max_height",
+  use_mlx: "use_mlx",
+  tts_speedup: "tts_speedup",
+  llm_correct: "llm_correct",
+};
+
+function readSettings() {
+  try {
+    return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || {};
+  } catch (err) {
+    return {};
+  }
+}
+
+function setField(id, value) {
+  const el = id && document.getElementById(id);
+  if (!el || value === undefined) return;
+  if (el.type === "checkbox") el.checked = value === true;
+  else el.value = value;
+}
+
+function applySettings(settings) {
+  for (const [name, formId] of Object.entries(SETTING_FIELDS)) setField(formId, settings[name]);
+}
+applySettings(readSettings());
+
+document.getElementById("btn_settings").addEventListener("click", () => {
+  const settings = readSettings();
+  for (const name of Object.keys(SETTING_FIELDS)) setField(`setting_${name}`, settings[name]);
+  settingsDialog.showModal();
+});
+for (const id of ["btn_settings_close", "btn_settings_cancel"]) {
+  document.getElementById(id).addEventListener("click", () => settingsDialog.close());
+}
+document.getElementById("btn_settings_save").addEventListener("click", () => {
+  const settings = {};
+  for (const name of Object.keys(SETTING_FIELDS)) {
+    const el = document.getElementById(`setting_${name}`);
+    settings[name] = el.type === "checkbox" ? el.checked : el.value.trim();
+  }
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch (err) {
+    /* applies until the app closes */
+  }
+  applySettings(settings);
+  settingsDialog.close();
+});
+
+// --- Desktop-only controls ---
+function enableDesktop() {
+  if (!isDesktop()) return;
+  document.body.classList.add("desktop");
+  window.pywebview.api.update_state().then(showUpdate).catch(() => {});
+}
+window.addEventListener("pywebviewready", enableDesktop);
+enableDesktop();
 
 // Disable the MLX Whisper checkbox when the platform doesn't support it
 // (e.g. Windows / non-Apple-Silicon). Falls back to faster-whisper.
@@ -442,13 +479,13 @@ fetch("/api/system/info")
         if (safariOpt) safariOpt.remove();
       }
     }
-    if (typeof info.mlx_available !== "boolean") return;
-    const cb = document.getElementById("use_mlx");
-    if (!cb) return;
-    if (!info.mlx_available) {
-      cb.checked = false;
-      const label = cb.closest("label");
-      if (label) label.style.display = "none";
+    document.getElementById("setting_output_dir").value = info.output_dir || "";
+    if (info.mlx_available === false) {
+      for (const id of ["use_mlx", "setting_use_mlx"]) {
+        const cb = document.getElementById(id);
+        cb.checked = false;
+        cb.closest("label").style.display = "none";
+      }
     }
   })
   .catch(() => {});
@@ -458,7 +495,7 @@ fetch("/api/system/info")
 // (it navigates to the file and shows a blank page). Intercept them and use
 // the native save dialog via the pywebview API instead.
 document.addEventListener("click", async (e) => {
-  if (!useDesktopApi) return;
+  if (!isDesktop()) return;
   const target = e.target && e.target.closest ? e.target.closest("a[download]") : null;
   if (!target) return;
   const href = target.getAttribute("href") || "";

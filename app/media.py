@@ -7,7 +7,7 @@ from typing import List
 
 
 def run(cmd: List[str]) -> subprocess.CompletedProcess:
-    proc = subprocess.run(cmd, capture_output=True, text=True)
+    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if proc.returncode != 0:
         tail = (proc.stderr or "")[-2000:]
         raise RuntimeError(f"ffmpeg command failed:\n{' '.join(map(str, cmd))}\n{tail}")
@@ -24,6 +24,8 @@ def ffprobe_duration(ffprobe: str, path: Path) -> float:
         ],
         capture_output=True,
         text=True,
+        encoding="utf-8",
+        errors="replace",
     )
     try:
         return float(proc.stdout.strip())

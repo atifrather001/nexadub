@@ -1,36 +1,36 @@
 #!/usr/bin/env bash
-# Build macOS .app bundle for NexaDub Desktop
+# Build the Mac installer. Run on an Apple Silicon Mac: bash desktop/build_mac.sh [speech.wav]
+# With a recording that contains the word "video", the test also transcribes it.
 set -euo pipefail
-
 cd "$(dirname "$0")/.."
 
-VENV=".venv"
-SPEC="desktop/urudub.spec"
-DIST="dist"
+[[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { echo "Run this on an Apple Silicon Mac."; exit 1; }
+[[ -d .venv ]] || "${PYTHON:-python3.12}" -m venv .venv
+PY=.venv/bin/python
+"$PY" -m pip install -q -r desktop/requirements-build.txt
+"$PY" desktop/fetch_ffmpeg.py
+"$PY" -m unittest discover -s tests
+"$PY" -m PyInstaller --clean --noconfirm desktop/nexadub.spec
 
-echo "=== Building NexaDub for macOS ==="
+APP=dist/NexaDub.app
+VERSION="$("$PY" desktop/version.py)"
+DMG="dist/NexaDub-$VERSION-macOS-arm64.dmg"
+codesign --verify --deep --strict "$APP"
+TEMP="$(mktemp -d "$PWD/dist/.package.XXXXXX")"
+trap 'rm -rf "$TEMP"' EXIT
+# The test gets its own data folder, so it never touches real settings.
+XDG_CONFIG_HOME="$TEMP/data" NEXADUB_SMOKE_LOG="$TEMP/smoke.log" "$APP/Contents/MacOS/NexaDub" --smoke-test "$@" ||
+  { cat "$TEMP/smoke.log"; exit 1; }
+cat "$TEMP/smoke.log"
 
-# Activate venv if it exists
-if [ -d "$VENV" ]; then
-    source "$VENV/bin/activate"
+mkdir "$TEMP/stage"
+ditto "$APP" "$TEMP/stage/NexaDub.app"
+ln -s /Applications "$TEMP/stage/Applications"
+if [[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 27 ]]; then
+  diskutil image create from --format UDZO --volumeName NexaDub "$TEMP/stage" "$TEMP/NexaDub.dmg"
+else
+  hdiutil create -volname NexaDub -srcfolder "$TEMP/stage" -format UDZO "$TEMP/NexaDub.dmg"
 fi
-
-# Clean previous builds
-rm -rf "$DIST" build
-
-# Build with PyInstaller
-"$VENV/bin/pyinstaller" --clean --noconfirm "$SPEC"
-
-# Copy static files into the bundle (PyInstaller datas doesn't always include them)
-echo "Copying static files into bundle..."
-mkdir -p "$DIST/NexaDub.app/Contents/Resources/app/static"
-cp -r app/static/* "$DIST/NexaDub.app/Contents/Resources/app/static/"
-cp -r app/fonts "$DIST/NexaDub.app/Contents/Resources/app/"
-
-echo ""
-echo "=== Build complete ==="
-echo "App: $DIST/NexaDub.app"
-echo ""
-echo "To run: open '$DIST/NexaDub.app'"
-echo "To codesign (for distribution):"
-echo "  codesign --sign 'Developer ID Application: Your Name' '$DIST/NexaDub.app'"
+hdiutil verify -quiet "$TEMP/NexaDub.dmg"
+mv -f "$TEMP/NexaDub.dmg" "$DMG"
+echo "Created $DMG"

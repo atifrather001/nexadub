@@ -15,11 +15,12 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
 from desktop import config as desktop_config
 from desktop import fileio, models
+from desktop.version import APP_NAME, APP_VERSION, COPYRIGHT, REPO_URL, TAGLINE
 from app import cache, media, subtitles, tts
 from app.jobs import JobManager
 from app.pipeline import DubbingPipeline
@@ -50,11 +51,20 @@ def _get_base_dir() -> Path:
 BASE = _get_base_dir()
 STATIC = BASE / "app" / "static"
 
-APP_NAME = "NexaDub"
-APP_VERSION = "2.0.0"
-APP_COPYRIGHT = "© 2024 NexaDub. All rights reserved."
-
 app = FastAPI(title=f"{APP_NAME} Desktop")
+
+
+@app.middleware("http")
+async def _local_only(request: Request, call_next):
+    """Refuse requests that a web page open in a browser sends to this server."""
+    host = request.headers.get("host", "")
+    origin = request.headers.get("origin")
+    if host.rsplit(":", 1)[0] not in ("127.0.0.1", "localhost", "testserver") or (
+        origin is not None and origin != f"http://{host}"
+    ):
+        return Response("Forbidden", status_code=403)
+    return await call_next(request)
+
 
 manager = JobManager()
 dcfg = desktop_config.DesktopConfig()
@@ -114,13 +124,18 @@ async def healthz() -> dict:
 @app.get("/api/app/info")
 async def app_info() -> dict:
     """Return app metadata for the About screen."""
+    import platform
+
+    system = {"Darwin": "macOS"}.get(platform.system(), platform.system())
+    release = platform.mac_ver()[0] or platform.release()
     return {
         "name": APP_NAME,
         "version": APP_VERSION,
-        "copyright": APP_COPYRIGHT,
-        "author": "NexaDub",
-        "website": "https://nexa-dub.com",
-        "description": "Dub any video into Urdu",
+        "tagline": TAGLINE,
+        "copyright": COPYRIGHT,
+        "repo": REPO_URL,
+        "details": f"{APP_NAME} {APP_VERSION}\nPython {platform.python_version()}\n"
+                   f"{system} {release} ({platform.machine()})",
     }
 
 
@@ -295,6 +310,12 @@ async def voice_preview(voice: str) -> FileResponse:
     return FileResponse(str(preview), media_type="audio/mpeg", filename=f"{voice}.mp3")
 
 
+def _percent(value: object, default: str) -> str:
+    """Return a signed percentage such as "+10%", the only form edge-tts accepts."""
+    m = re.fullmatch(r"([+-]?)(\d{1,3})\s*%?", str(value or "").strip())
+    return f"{m.group(1) or '+'}{m.group(2)}%" if m else default
+
+
 @app.post("/api/dub")
 async def start_dub(request: Request) -> dict:
     try:
@@ -340,6 +361,8 @@ async def start_dub(request: Request) -> dict:
                     "source_language": data.get("source_lang") or dcfg.source_language,
                     "max_height": int(data.get("max_height") or dcfg.max_height),
                     "tts_backend": data.get("tts_backend") or dcfg.tts_backend,
+                    "tts_rate": _percent(data.get("tts_rate"), dcfg.tts_rate),
+                    "tts_volume": _percent(data.get("tts_volume"), dcfg.tts_volume),
                     "openai_api_key": (data.get("openai_api_key") or "").strip() or dcfg.openai_api_key,
                     "openai_base_url": (data.get("openai_base_url") or "").strip() or dcfg.openai_base_url,
                     "openai_model": (data.get("openai_model") or "").strip() or dcfg.openai_model,

@@ -5,21 +5,25 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NexaDub — Dub any video into Urdu</title>
   <link rel="stylesheet" href="/static/style.css" />
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎙️</text></svg>" />
+  <link rel="icon" type="image/png" href="/static/assets/favicon.png" />
 </head>
 <body>
   <div class="wrap">
     <header class="hero">
       <div class="hero-content">
-        <img src="/static/assets/nexa_logo.svg" alt="NexaDub logo" class="logo" />
+        <img src="/static/assets/logo.png" alt="" class="logo" />
         <div class="hero-text">
-          <h1>NexaDub <span>Dub</span></h1>
+          <h1>Nexa<span>Dub</span></h1>
           <p class="tagline">Paste a YouTube link or select a local file to dub into Urdu.</p>
         </div>
       </div>
       <div class="hero-actions">
-        <button type="button" id="btn_settings" class="cta secondary small" title="Settings">⚙️ Settings</button>
-        <button type="button" id="btn_about" class="cta secondary small" title="About">ℹ️ About</button>
+        <button type="button" id="btn_about" class="icon-btn" title="About NexaDub" aria-label="About NexaDub">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.1"/></svg>
+        </button>
+        <button type="button" id="btn_settings" class="icon-btn" title="Settings" aria-label="Settings">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-2.8 1.17V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 7.1 19.7l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0-1.17-2.8H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.3 7.1l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 2.8-1.17V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 2.8 1.17l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0 1.17 2.8H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1.11z"/></svg>
+        </button>
       </div>
     </header>
 
@@ -30,7 +34,7 @@
             <span class="field-label">Video URL or local file</span>
             <div class="with-button">
               <input type="text" id="url" name="url" placeholder="https://www.youtube.com/watch?v=… or /path/to/video.mp4" />
-              <button type="button" id="select_file" class="cta secondary small" title="Select local video/audio file">📁 Select File</button>
+              <button type="button" id="select_file" class="cta secondary small desktop-only" title="Select local video/audio file">📁 Select File</button>
             </div>
           </label>
 
@@ -108,8 +112,8 @@
                 <input type="text" id="openai_model" placeholder="gpt-4o-mini" />
               </label>
             </div>
-            <label class="check"><input type="checkbox" id="remember_key" checked /> Remember this key in this browser (localStorage)</label>
-            <p class="hint">Used when Translation is “OpenAI-compatible” or “Auto”. The key goes only to your local server; with “Remember” ticked it is kept in this browser's localStorage so you don't have to retype it. For a local model (e.g. Ollama) use base URL http://localhost:11434/v1, any key, and your model name.</p>
+            <label class="check"><input type="checkbox" id="remember_key" checked /> Remember this key on this computer</label>
+            <p class="hint">Used when Translation is “OpenAI-compatible” or “Auto”. The key goes only to your local server; with “Remember” ticked it is stored unencrypted in this app's local data so you don't have to retype it. For a local model (e.g. Ollama) use base URL http://localhost:11434/v1, any key, and your model name.</p>
           </details>
 
           <details class="advanced">
@@ -163,7 +167,7 @@
               <span class="field-label">cookies.txt file</span>
               <div class="with-button">
                 <input type="text" id="cookies_file" placeholder="/path/to/cookies.txt" />
-                <button type="button" id="select_cookies" class="cta secondary small">📁 Select</button>
+                <button type="button" id="select_cookies" class="cta secondary small desktop-only">📁 Select</button>
               </div>
             </label>
             <label class="field">
@@ -255,35 +259,38 @@
 
     <footer class="foot">
       <p>Only dub content you have the rights to. Works with YouTube and 1000+ sites via yt-dlp.</p>
-      <p class="foot-copyright">© 2024 NexaDub. All rights reserved.</p>
+      <p class="foot-copyright">© 2026 NexaSecure Cloud and AI</p>
     </footer>
   </div>
 
   <!-- About Modal -->
-  <dialog id="about_dialog" class="modal">
-    <div class="modal-content">
-      <div class="about-header">
-        <img src="/static/assets/nexa_logo.svg" alt="NexaDub logo" class="about-logo" />
-        <div class="about-title">
-          <h2>NexaDub</h2>
-          <p class="about-version">Version 2.0.0</p>
-        </div>
+  <dialog id="about_dialog" class="modal about" aria-labelledby="about_name">
+    <button type="button" id="btn_about_close" class="icon-btn about-close" title="Close" aria-label="Close">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+    </button>
+    <div class="about-main">
+      <img src="/static/assets/logo.png" alt="NexaDub logo" class="about-logo" />
+      <h2 id="about_name">NexaDub</h2>
+      <p id="about_version" class="about-version" hidden></p>
+      <div class="desktop-only about-update">
+        <button type="button" class="cta secondary small" data-update-button>Check for Updates</button>
+        <p class="update-text" data-update-text role="status"></p>
       </div>
-      <div class="about-body">
-        <p class="about-description">Dub any video into Urdu — automatically.</p>
-        <p class="about-description">Transcribe speech, translate to Urdu, generate natural Urdu speech, and merge it back onto the video.</p>
-        <hr class="about-divider" />
-        <div class="about-details">
-          <p><strong>Built with:</strong> FastAPI, pywebview, faster-whisper, MLX Whisper, edge-tts, yt-dlp</p>
-          <p><strong>Inspired by:</strong> PyVideoTrans</p>
-          <p><strong>Platform:</strong> macOS, Windows, Linux</p>
-        </div>
-        <hr class="about-divider" />
-        <p class="about-copyright">© 2024 NexaDub. All rights reserved.</p>
+      <p class="about-tagline">An App by NexaSecure Cloud and AI</p>
+      <p class="about-description">Dub any video into Urdu. NexaDub transcribes the speech, translates it, speaks it in a natural Urdu voice and puts it back on the video.</p>
+      <div class="about-buttons">
+        <button type="button" class="cta secondary small" data-link="repo">GitHub</button>
+        <button type="button" class="cta secondary small" data-link="issue">Report issue</button>
+        <button type="button" class="cta secondary small" id="btn_licenses">Licenses</button>
       </div>
-      <div class="about-footer">
-        <button id="btn_about_close" class="cta secondary">Close</button>
-      </div>
+      <pre id="about_info" class="about-info" hidden></pre>
+      <button type="button" id="btn_copy_info" class="about-copy" hidden>Copy version info</button>
+      <p class="about-copyright">© 2026 NexaSecure Cloud and AI<br />Includes FFmpeg, faster-whisper, yt-dlp and other open-source software.</p>
+    </div>
+    <div id="about_licenses" class="about-main" hidden>
+      <h2>Licenses</h2>
+      <pre id="licenses_text" class="about-info licenses"></pre>
+      <button type="button" id="btn_licenses_back" class="cta secondary small">Back</button>
     </div>
   </dialog>
 
@@ -292,19 +299,31 @@
     <div class="modal-content">
       <div class="modal-header">
         <h2>Settings</h2>
-        <button id="btn_settings_close" class="cta secondary small">✕</button>
+        <button type="button" id="btn_settings_close" class="icon-btn" title="Close" aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
       </div>
       <div class="modal-body">
-        <label class="field">
-          <span class="field-label">Output directory</span>
-          <input type="text" id="setting_output_dir" placeholder="~/Library/Application Support/NexaDub/output" readonly />
+        <div class="desktop-only settings-update">
+          <div>
+            <span class="field-label">Updates</span>
+            <p class="update-text" data-update-text role="status"></p>
+          </div>
+          <button type="button" class="cta secondary small" data-update-button>Check for Updates</button>
+        </div>
+        <label class="field desktop-only">
+          <span class="field-label">Output folder</span>
+          <div class="with-button">
+            <input type="text" id="setting_output_dir" readonly />
+            <button type="button" class="cta secondary small" data-link="output">Open</button>
+          </div>
         </label>
         <label class="field">
           <span class="field-label">Default Whisper model</span>
           <select id="setting_whisper_model">
             <option value="tiny">Tiny (fastest)</option>
             <option value="base">Base</option>
-            <option value="small">Small</option>
+            <option value="small" selected>Small (recommended)</option>
             <option value="medium">Medium</option>
             <option value="large-v3">Large v3</option>
             <option value="large-v3-turbo">Large v3 Turbo</option>
@@ -364,19 +383,19 @@
           <select id="setting_max_height">
             <option value="360">360p</option>
             <option value="480">480p</option>
-            <option value="720">720p</option>
+            <option value="720" selected>720p</option>
             <option value="1080">1080p</option>
           </select>
         </label>
         <div class="checks">
-          <label class="check"><input type="checkbox" id="setting_use_mlx" /> Use MLX Whisper on Apple Silicon</label>
-          <label class="check"><input type="checkbox" id="setting_tts_speedup" /> TTS speedup</label>
+          <label class="check"><input type="checkbox" id="setting_use_mlx" checked /> Use MLX Whisper on Apple Silicon</label>
+          <label class="check"><input type="checkbox" id="setting_tts_speedup" checked /> TTS speedup</label>
           <label class="check"><input type="checkbox" id="setting_llm_correct" /> LLM proofread</label>
         </div>
       </div>
       <div class="modal-footer">
-        <button id="btn_settings_cancel" class="cta secondary">Cancel</button>
-        <button id="btn_settings_save" class="cta">Save</button>
+        <button type="button" id="btn_settings_cancel" class="cta secondary small">Cancel</button>
+        <button type="button" id="btn_settings_save" class="cta small">Save</button>
       </div>
     </div>
   </dialog>

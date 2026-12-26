@@ -5,9 +5,23 @@ that the web UI cannot do natively.
 """
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
+import webbrowser
+from pathlib import Path
 from typing import Optional
+
+from desktop.updates import Updater
+from desktop.version import APP_NAME, APP_VERSION, REPO_URL, installer_name
+
+
+def open_path(path: Path) -> None:
+    """Open a file or folder with the system's default app."""
+    if sys.platform == "win32":
+        os.startfile(str(path))  # type: ignore[attr-defined]
+    else:
+        subprocess.run(["open" if sys.platform == "darwin" else "xdg-open", str(path)], check=True)
 
 
 def _windows_dialog(kind: str, title: str, filt: str = "All files|*.*", default_name: str = "") -> Optional[str]:
@@ -27,10 +41,12 @@ def _windows_dialog(kind: str, title: str, filt: str = "All files|*.*", default_
             "$d.FileName = '" + default_name + "'; "
             "if ($d.ShowDialog() -eq 'OK') { [Console]::Out.WriteLine($d.FileName) }"
         )
+    # File names may contain Urdu, which the default console code page can't carry.
+    dialog = "[Console]::OutputEncoding = [System.Text.Encoding]::UTF8; " + dialog
     try:
         r = subprocess.run(
             ["powershell", "-NoProfile", "-STA", "-Command", dialog],
-            capture_output=True, text=True, timeout=600,
+            capture_output=True, text=True, encoding="utf-8", timeout=600,
         )
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip().splitlines()[-1].strip()
@@ -41,6 +57,44 @@ def _windows_dialog(kind: str, title: str, filt: str = "All files|*.*", default_
 
 class DesktopAPI:
     """API exposed to the webview frontend via js_api."""
+
+    def __init__(self) -> None:
+        # Underscore: pywebview exposes every public attribute to the page.
+        self._updater = Updater(
+            app_name=APP_NAME,
+            version=APP_VERSION,
+            repo_url=REPO_URL,
+            installer_name=installer_name,
+            open_path=open_path,
+        )
+
+    def update_state(self) -> dict:
+        """What the Check for Updates button and the line under it show."""
+        return self._updater.state()
+
+    def update_act(self, action: str) -> dict:
+        """Do what the Check for Updates button currently offers."""
+        if action == "run":
+            return self._updater.start()
+        if action == "cancel":
+            self._updater.cancel()
+        elif action == "quit":
+            import webview
+
+            for window in list(webview.windows):
+                window.destroy()
+        return self._updater.state()
+
+    def open_link(self, kind: str) -> None:
+        """Open one of the app's own links in the browser, or the output folder."""
+        if kind == "output":
+            from desktop.config import DesktopConfig
+
+            open_path(DesktopConfig().output_dir)
+        elif kind == "repo":
+            webbrowser.open(REPO_URL)
+        elif kind == "issue":
+            webbrowser.open(f"{REPO_URL}/issues/new")
 
     def select_file(self) -> Optional[str]:
         """Open a file selection dialog and return the selected file path.
@@ -69,7 +123,7 @@ class DesktopAPI:
                 ["osascript", "-e", script],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=600,
             )
             if result.returncode == 0 and result.stdout.strip():
                 return result.stdout.strip()
@@ -90,7 +144,7 @@ class DesktopAPI:
                 ["osascript", "-e", script],
                 capture_output=True,
                 text=True,
-                timeout=30,
+                timeout=600,
             )
             if result.returncode == 0 and result.stdout.strip():
                 return result.stdout.strip()

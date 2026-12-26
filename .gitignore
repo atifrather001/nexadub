@@ -73,7 +73,10 @@ Desktop.ini
 # PyInstaller
 *.spec.build
 *.spec
-!desktop/urudub.spec
+!desktop/nexadub.spec
+
+# Downloaded ffmpeg/ffprobe
+vendor/
 
 # Local config (contains secrets)
 .env.local

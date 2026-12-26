@@ -1,54 +1,25 @@
 name: Build NexaDub macOS Desktop
 
+# Releases are built on the Mac Studio with desktop/build_mac.sh; this is a manual fallback.
 on:
-  push:
-    branches: [ main ]
-  pull_request:
-    branches: [ main ]
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: macos-latest
-    strategy:
-      fail-fast: false
+    timeout-minutes: 45
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-
-      - name: Install ffmpeg
-        run: |
-          brew install ffmpeg
-
-      - name: Install Python dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install pyinstaller pywebview edge-tts faster-whisper yt-dlp mlx mlx-whisper
-
-      - name: Build macOS .app with PyInstaller
-        run: |
-          pyinstaller --clean --noconfirm desktop/urudub.spec
-
-      - name: Copy static files into bundle
-        run: |
-          mkdir -p dist/NexaDub.app/Contents/Resources/app/static
-          cp -r app/static/* dist/NexaDub.app/Contents/Resources/app/static/
-          cp -r app/fonts dist/NexaDub.app/Contents/Resources/app/
-
-      - name: Package as DMG
-        run: |
-          hdiutil create -volname "NexaDub" -srcfolder "dist/NexaDub.app" \
-            -ov -format UDZO -o nexa-dub-macos.dmg
-
-      - name: Upload artifact
-        uses: actions/upload-artifact@v4
+      - run: PYTHON=python bash desktop/build_mac.sh
+      - uses: actions/upload-artifact@v4
         with:
-          name: nexa-dub-macos
-          path: nexa-dub-macos.dmg
+          name: NexaDub-macOS-arm64
+          path: dist/NexaDub-*-macOS-arm64.dmg
+          if-no-files-found: error
           retention-days: 30

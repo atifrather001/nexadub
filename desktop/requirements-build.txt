@@ -1,0 +1,5 @@
+-r ../requirements.txt
+pyinstaller>=6.10
+pywebview>=6.0
+mlx; sys_platform == "darwin" and platform_machine == "arm64"
+mlx-whisper; sys_platform == "darwin" and platform_machine == "arm64"
