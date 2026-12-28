@@ -10,6 +10,14 @@ from . import cache, download, llm, media, subtitles, transcribe, translate, tts
 from .config import Config
 
 
+def _room(segments: list) -> list:
+    """Seconds there are to speak each line: up to a second more than the original took,
+    if the next line doesn't start before that."""
+    ends = [float(s["end"]) + 1 for s in segments]
+    nexts = [float(s["start"]) for s in segments[1:]] + ends[-1:]
+    return [max(0.5, min(e, n) - float(s["start"])) for s, e, n in zip(segments, ends, nexts)]
+
+
 class DubbingPipeline:
     def __init__(self, cfg: Config, emit):
         self.cfg = cfg
@@ -208,6 +216,7 @@ class DubbingPipeline:
                     texts, cfg, resolved_backend,
                     lambda p, m: self.emit("progress", stage="translate", percent=p, message=m),
                     title=title, language=info.get("language") or "", usage=usage,
+                    seconds=_room(segments),
                 )
                 self.emit("info", message=f"Used {usage.input:,} input and {usage.output:,} output tokens")
             else:
@@ -268,14 +277,17 @@ class DubbingPipeline:
             self.emit("info", message=warning)
         self.emit("stage", stage="tts", status="done", message="Voice generated")
 
-        # 6b. Alignment: speed up clips that spill past their slot -----------
+        # 6b. Alignment: fit the clips to the original timing -----------------
         valid = [s for s in segments if s.get("wav")]
+        for seg in valid:
+            if seg.get("translated"):
+                await asyncio.to_thread(media.trim_silence, seg["wav"])
         if cfg.tts_speedup:
             self.emit("info", message="TTS speedup: fitting long clips to their timeline slots…")
             adjusted = await asyncio.to_thread(
                 media.fit_segments_to_timeline, cfg.ffmpeg, valid, video_duration
             )
-            self.emit("info", message=f"Speed-fitted {adjusted} clip(s) to the timeline.")
+            self.emit("info", message=f"Sped up {adjusted} of {len(valid)} clips to fit the timeline.")
 
         # 7. Assemble the dubbed track (timeline-accurate for any length) ----
         self.emit("stage", stage="assemble", status="active", message="Assembling dubbed track…")

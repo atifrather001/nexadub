@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import re
 import shutil
 from pathlib import Path
 from typing import Callable, Optional
@@ -24,6 +25,28 @@ EDGE_VOICES = {
 # Used when an Urdu voice cannot pronounce a text (e.g. a pure-Latin brand name).
 _EDGE_FALLBACK_VOICE = "en-US-AriaNeural"
 _SYNTH_ATTEMPTS = 3
+
+
+# The Urdu voices guess the vowels, and guess these wrong. The spellings on the right were
+# checked with the Uzma, Asad and Salman voices. Only the voice gets them, not the subtitles.
+_SAY = [
+    (r"ابی(?= (?!بن |ابن )\w)", "أبی"),  # Abi Talib was read as "Ibbi"; Ubayy bin Ka'b is another name
+    (r"(?<=غزوہ )احد|(?<=جنگ )احد|(?<=بدر اور )احد", "اوحد"),  # Uhud: "Ahad"
+    (r"آلِ|آل(?= (?:عمران|محمد|رسول|نبی|ابراہیم)\b)", "آلے"),  # Aal-e Imran: "Al-Imran"
+    (r"عمرو", "امرو"),  # Amr: "Umro"
+]
+_SAY = [(re.compile(rf"(?<!\w)(?:{pattern})(?!\w)"), spoken) for pattern, spoken in _SAY]
+
+
+def spoken(text: str) -> str:
+    """Spell a line so that the Urdu voices say it right."""
+    # They stumble over vowel marks: سنّت comes out as "sanut" and نبیِ as "niba". The
+    # exception is the zer that links two words, as in اہلِ بیت.
+    text = re.sub(r"[\u064c\u064e\u064f\u0651\u0652]", "", text)
+    text = re.sub(r"\u0650(?=\w)|(?<=ی)\u0650", "", text).replace("ۂ", "ہ")
+    for pattern, replacement in _SAY:
+        text = pattern.sub(replacement, text)
+    return text
 
 
 async def synthesize_edge(text: str, out_mp3: Path, voice: str, rate: str, volume: str) -> None:
@@ -106,6 +129,8 @@ async def synthesize_all(
     async def one(i: int, seg: dict) -> None:
         wav = out_dir / f"seg_{i:04d}.wav"
         text = (seg.get("translated") or "").strip()
+        if cfg.tts_backend != "gtts" and cfg.tts_voice.startswith("ur-"):
+            text = spoken(text)
         if not text:
             dur = max(float(seg["end"]) - float(seg["start"]), 0.2)
             await asyncio.to_thread(media.silence_wav, cfg.ffmpeg, wav, dur)

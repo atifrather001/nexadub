@@ -158,34 +158,75 @@ def wav_duration(path: Path) -> float:
         return wf.getnframes() / float(wf.getframerate())
 
 
-def fit_segments_to_timeline(
-    ffmpeg: str,
-    segments: List[dict],
-    video_duration: float,
-    max_speedup: float = 1.6,
-) -> int:
-    """Speed up TTS clips that spill past the next segment's start (atempo).
+# How dubbed clips are fitted to the original timing.
+_EASY_SPEED = 1.2  # still sounds natural
+_TOP_SPEED = 1.5
+_MAX_LATE = 1.5  # seconds a line may start late before it is sped up more
 
-    This is the PyVideoTrans "TTS Speedup" alignment behaviour: only clips that
-    are too long for their timeline slot are touched. Returns how many were
-    adjusted.
+
+def trim_silence(wav: Path) -> None:
+    """Cut the silence around a voice clip, in place. Edge voices add about a second
+    to every clip, which would otherwise count as speech that has to be fitted."""
+    import wave
+
+    import numpy as np
+
+    with wave.open(str(wav), "rb") as wf:
+        params = wf.getparams()
+        if params.sampwidth != 2:
+            return
+        data = np.frombuffer(wf.readframes(params.nframes), dtype=np.int16)
+    data = data.reshape(-1, params.nchannels)
+    loud = np.flatnonzero(np.abs(data.astype(np.int32)).max(axis=1) > 150)
+    if not len(loud):
+        return
+    start = max(0, loud[0] - int(0.03 * params.framerate))
+    end = min(len(data), loud[-1] + int(0.1 * params.framerate))
+    with wave.open(str(wav), "wb") as wf:
+        wf.setparams(params)
+        wf.writeframes(data[start:end].tobytes())
+
+
+def _plan(starts: List[float], durations: List[float], end: float) -> List[tuple]:
+    """Where to put each clip and how much to speed it up: (start, speed).
+
+    Clips never overlap. One that is too long is sped up a little and may run into the
+    next line's time, which then starts late; the delay is made up in the next pauses.
     """
-    ordered = sorted(segments, key=lambda s: float(s["start"]))
+    plan = []
+    free = 0.0
+    for i, (start, dur) in enumerate(zip(starts, durations)):
+        at = max(start, free)
+        room = max(0.1, (starts[i + 1] if i + 1 < len(starts) else end) - at)
+        speed = max(1.0, dur / room)
+        if speed > _EASY_SPEED:
+            speed = min(_TOP_SPEED, max(_EASY_SPEED, dur / (room + _MAX_LATE)))
+        free = at + dur / speed
+        plan.append((at, speed))
+    return plan
+
+
+def fit_segments_to_timeline(ffmpeg: str, segments: List[dict], video_duration: float) -> int:
+    """Fit the voice clips to the original timing without letting them overlap.
+
+    Sets ``at``, the time each clip starts. Returns how many clips were sped up.
+    """
+    ordered = sorted((s for s in segments if s.get("wav")), key=lambda s: float(s["start"]))
+    plan = _plan(
+        [float(s["start"]) for s in ordered],
+        [wav_duration(Path(s["wav"])) for s in ordered],
+        video_duration,
+    )
     adjusted = 0
-    for i, seg in enumerate(ordered):
-        wav = seg.get("wav")
-        if not wav:
+    for seg, (at, speed) in zip(ordered, plan):
+        seg["at"] = at
+        if speed <= 1.01:
             continue
-        dur = wav_duration(Path(wav))
-        nxt = ordered[i + 1]["start"] if i + 1 < len(ordered) else video_duration
-        slot = max(0.1, float(nxt) - float(seg["start"]))
-        if dur <= slot * 1.01:
-            continue
-        ratio = min(dur / slot, max_speedup)
-        out = Path(wav).with_name(Path(wav).stem + "_fit.wav")
+        wav = Path(seg["wav"])
+        out = wav.with_name(wav.stem + "_fit.wav")
         run([
             ffmpeg, "-y", "-i", str(wav),
-            "-filter:a", f"atempo={ratio:.4f}",
+            "-filter:a", f"atempo={speed:.4f}",
             "-ar", "44100", "-ac", "2", "-c:a", "pcm_s16le", str(out),
         ])
         seg["wav"] = out
@@ -226,7 +267,7 @@ def assemble_timeline(segments: List[dict], out_wav: Path, video_duration: float
         except Exception:
             continue
         data = data.reshape(-1, 2)
-        start = max(0.0, float(seg["start"]))
+        start = max(0.0, float(seg.get("at", seg["start"])))
         pos = int(round(start * sr))
         if pos >= total:
             continue

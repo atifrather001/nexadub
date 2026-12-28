@@ -18,7 +18,7 @@ app. This file records what was ported in v2 and what was left out.
 | **Bilingual subtitles** (Urdu + source) | yes, plus separate Urdu / source / bilingual SRT downloads |
 | **LLM proofread / correction** ("LLM Correction") | `llm_correct` — extra OpenAI or Claude pass that checks the Urdu against the original |
 | **Glossary** (terminology) | `glossary` text box, injected into the LLM translation prompt |
-| **TTS Speedup** (shorten clips that spill past the timeline slot) | `tts_speedup` — per-clip `atempo` fit |
+| **TTS Speedup** (shorten clips that spill past the timeline slot) | `tts_speedup` — silence trimmed, then per-clip `atempo` fit without overlaps |
 | **Timeline-accurate assembly** (was concatenation for long videos) | new numpy timeline assembler for any segment count |
 | **Listen** voice preview | ▶ Listen button → `/api/voice/preview/<voice>` |
 | **More Whisper models** | added `large-v3-turbo` to the model picker |
@@ -71,7 +71,8 @@ app. This file records what was ported in v2 and what was left out.
   libass, so burn-in uses **PyAV's bundled FFmpeg** (already a faster-whisper
   dependency). The **Noto Nastaliq Urdu** font is bundled at `app/fonts/` so Urdu
   is shaped correctly inside the container.
-- `tts_speedup` only touches clips that overflow their slot (`atempo`, cap 1.6×).
+- `tts_speedup` only speeds up clips that overflow their slot (`atempo`, usually up to 1.2×, never over
+  1.5×). A clip starts late rather than overlap the one before it.
 - Timeline assembly mixes overlaps additively; clips longer than their slot with
   speedup off will overlap the next line.
 - Those options default from the form: TTS speedup is on, LLM proofread off,

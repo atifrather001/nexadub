@@ -8,6 +8,7 @@ Backends:
 from __future__ import annotations
 
 import asyncio
+import difflib
 import hashlib
 import json
 import logging
@@ -22,6 +23,11 @@ from . import llm
 Progress = Optional[Callable[[float, str], None]]
 LLM_BACKENDS = ("openai", "claude")
 
+_REPLY_FORMAT = (
+    "Reply with exactly one line per segment: <number>|<the first two or three words of "
+    "that segment, copied exactly>|<Urdu text>. Leave out any [N words] mark."
+)
+
 TRANSLATE_PROMPT = (
     "You are a professional translator who dubs videos into Urdu. You get numbered "
     "spoken segments from one video, in order. Translate every segment into natural, "
@@ -29,10 +35,12 @@ TRANSLATE_PROMPT = (
     "Rules:\n"
     "- Be accurate first: say what the speaker says, with the same meaning, tone and "
     "attitude. Add nothing and leave nothing out.\n"
-    "- Then make it sound like Urdu, not like a word-for-word translation. Keep lines "
-    "about as long as the original, because they are spoken in the same time.\n"
+    "- Then make it sound like Urdu, not like a word-for-word translation. Each line is "
+    "spoken in the time of the original. Where a segment starts with [N words], there is "
+    "time for about N Urdu words at most. Prefer the shorter of two good wordings, but never drop meaning.\n"
     "- Speakers often run one sentence across several segments. Read the neighbouring "
-    "segments first, so the Urdu lines also read as one sentence.\n"
+    "segments to understand it, but each Urdu line holds only what its own segment says, "
+    "even if that leaves the line unfinished. Never move words to another line.\n"
     "- The segments come from speech recognition and contain misheard words. When a word "
     "makes no sense, work out from the sound and the context what was really said, and "
     "translate that. Never translate the nonsense literally.\n"
@@ -41,8 +49,12 @@ TRANSLATE_PROMPT = (
     "- Write names in Urdu script, spelled the same way every time. Keep religious and "
     "technical terms in the form Urdu speakers use, and give well-known quotations, "
     "including Quran and hadith, their accepted meaning.\n"
+    "- Speech recognition often garbles Quran verses. Recognise the verse and give the "
+    "accepted meaning of the part that is recited in that segment. Never invent a meaning "
+    "for garbled words of a verse.\n"
+    "- Use only Urdu script. Write a word that stays English the way it sounds.\n"
     "- Keep numbers and dates exact.\n"
-    "- No commentary. Reply with exactly one line per segment: <number>|<Urdu text>"
+    "- No commentary. " + _REPLY_FORMAT
 )
 
 REVIEW_PROMPT = (
@@ -52,10 +64,14 @@ REVIEW_PROMPT = (
     "- Correct every mistranslation, missing or added meaning, wrong name and wrong number.\n"
     "- The original comes from speech recognition. If the draft translated a misheard "
     "word literally, work out what was really said and fix it.\n"
+    "- Each Urdu line must hold only what its own segment says. If the draft put it in a "
+    "neighbouring line, move it back.\n"
+    "- Quran verses must have their accepted meaning, also where the original is garbled.\n"
+    "- Use only Urdu script.\n"
     "- Replace stiff or literal wording with what a native speaker would say aloud, and "
     "keep lines short enough to speak in the same time.\n"
     "- Leave lines that are already right as they are.\n"
-    "- No commentary. Reply with exactly one line per segment: <number>|<Urdu text>"
+    "- No commentary. " + _REPLY_FORMAT
 )
 
 BRIEF_PROMPT = (
@@ -71,7 +87,7 @@ BRIEF_PROMPT = (
 )
 
 # Change this when the prompts change, so saved translations are made again.
-_PROMPT_VERSION = 2
+_PROMPT_VERSION = 3
 
 
 class ParseError(RuntimeError):
@@ -82,6 +98,7 @@ _BATCH = 40
 _CONTEXT = 12  # segments shown before and after a batch
 _PARALLEL = 4
 _BRIEF_MAX_CHARS = 300_000
+_WORDS_PER_SECOND = 3.7  # measured with the Uzma voice
 
 _GTX_URL = "https://translate.googleapis.com/translate_a/single"
 _GTX_HEADERS = {
@@ -99,17 +116,45 @@ _GTX_PAUSE = 0.25
 # Language model backends
 # --------------------------------------------------------------------------- #
 
-def _parse_llm(text: str, count: int) -> List[str]:
-    """Match "<number>|<text>" lines to the segments. Every number has to be there:
-    a guess would put lines at the wrong time in the video."""
+def _letters(text: str) -> str:
+    return " ".join(re.sub(r"[^\w\s]|_", "", text).split()).casefold()
+
+
+def _out_of_step(copied: dict, sources: List[str]) -> bool:
+    """Whether a line starts with the words of a neighbouring segment instead of its own."""
+    def match(words: str, source: str) -> float:
+        return difflib.SequenceMatcher(None, words, _letters(source)[:len(words)], False).ratio()
+
+    for i, text in copied.items():
+        words = _letters(text)
+        if len(words) < 4 or match(words, sources[i]) >= 0.6:
+            continue
+        near = range(max(0, i - 3), min(len(sources), i + 4))
+        if any(match(words, sources[j]) >= 0.8 for j in near if j != i):
+            return True
+    return False
+
+
+def _parse_llm(text: str, sources: List[str]) -> List[str]:
+    """Match "<number>|<first words>|<Urdu>" lines to the segments. Every number has to be
+    there with its own words: otherwise lines would be spoken at the wrong time."""
+    count = len(sources)
     mapping: dict[int, str] = {}
+    copied: dict[int, str] = {}
     for line in text.splitlines():
         m = re.match(r"^\s*(\d+)\s*[|.\-:)]\s*(.*)$", line)
-        if m:
-            mapping.setdefault(int(m.group(1)), m.group(2).strip())
+        if not m or not 1 <= int(m.group(1)) <= count or int(m.group(1)) in mapping:
+            continue
+        n = int(m.group(1))
+        first, bar, rest = m.group(2).partition("|")
+        if bar:
+            copied[n - 1] = first
+        mapping[n] = (rest if bar else first).strip()
     missing = [i for i in range(1, count + 1) if i not in mapping]
     if missing:
         raise ParseError(f"The translation left out {len(missing)} of {count} segments.")
+    if _out_of_step(copied, sources):
+        raise ParseError("The translation put lines in the wrong place.")
     return [mapping[i] for i in range(1, count + 1)]
 
 
@@ -144,10 +189,14 @@ async def _brief(texts: List[str], about: str, cfg, backend: str, usage: llm.Usa
 async def _in_batches(
     texts: List[str], system: str, about: str, cfg, backend: str, usage: llm.Usage,
     progress: Progress, label: str, drafts: Optional[List[str]] = None,
+    seconds: Optional[List[float]] = None,
 ) -> List[str]:
     total = len(texts)
     done = 0
     limit = asyncio.Semaphore(_PARALLEL)
+
+    def room(i: int) -> str:
+        return f"[{max(2, round(seconds[i] * _WORDS_PER_SECOND))} words] " if seconds else ""
 
     async def run(start: int, end: int) -> List[str]:
         parts = [about] if about else []
@@ -158,7 +207,7 @@ async def _in_batches(
         if after:
             parts.append("Said just after (context only, don't translate):\n" + "\n".join(after))
         if drafts is None:
-            lines = [f"{n}. {t}" for n, t in enumerate(texts[start:end], 1)]
+            lines = [f"{n}. {room(start + n - 1)}{t}" for n, t in enumerate(texts[start:end], 1)]
             parts.append("Translate these segments:\n" + "\n".join(lines))
         else:
             pairs = zip(texts[start:end], drafts[start:end])
@@ -167,7 +216,7 @@ async def _in_batches(
         try:
             async with limit:
                 reply = await llm.complete(system, "\n\n".join(parts), cfg, backend, usage)
-            return _parse_llm(reply, end - start)
+            return _parse_llm(reply, texts[start:end])
         except (ParseError, llm.ReplyTooLong):
             # The model merged or skipped lines: split and retry until it fits.
             if end - start <= 1:
@@ -201,15 +250,18 @@ async def _in_batches(
 async def translate_llm(
     texts: List[str], cfg, backend: str, progress: Progress = None,
     title: str = "", language: str = "", usage: Optional[llm.Usage] = None,
+    seconds: Optional[List[float]] = None,
 ) -> List[str]:
-    """Translate with a language model, then check it against the original if asked to."""
+    """Translate with a language model, then check it against the original if asked to.
+    ``seconds`` is the time there is to speak each line."""
     usage = usage if usage is not None else llm.Usage()
     texts = [" ".join(t.split()) for t in texts]
     about = _about(cfg, title, language)
     notes = await _brief(texts, about, cfg, backend, usage)
     if notes:
         about += "\n\nNotes about the whole video:\n" + notes
-    urdu = await _in_batches(texts, TRANSLATE_PROMPT, about, cfg, backend, usage, progress, "translating")
+    urdu = await _in_batches(texts, TRANSLATE_PROMPT, about, cfg, backend, usage, progress, "translating",
+                             seconds=seconds)
     if getattr(cfg, "llm_correct", False):
         urdu = await _in_batches(
             texts, REVIEW_PROMPT, about, cfg, backend, usage, progress, "proofreading", drafts=urdu)

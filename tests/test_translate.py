@@ -119,6 +119,31 @@ class ServiceTest(unittest.TestCase):
         FakeService.reply = staticmethod(merging)
         self.assertEqual(self.run_translation(list("abcde")), [f"ur {c}" for c in "abcde"])
 
+    def test_lines_in_the_wrong_place_are_tried_again(self):
+        """The model answered every number, but with the words of the next segment."""
+        texts = ["one apple fell", "two birds sang", "three cats slept", "four dogs ran"]
+
+        def shifting(message):
+            lines = message.split("Translate these segments:\n")[1].splitlines()
+            words = [line.split(". ", 1)[1] for line in lines]
+            if len(words) > 2:
+                words = words[1:] + words[-1:]
+            return "\n".join(f"{n}|{w[:9]}|ur {w}" for n, w in enumerate(words, 1))
+
+        FakeService.reply = staticmethod(shifting)
+        self.assertEqual(self.run_translation(texts), [f"ur {t}" for t in texts])
+        self.assertEqual(len(FakeService.requests), 3)
+
+    def test_copied_words_may_differ_a_little(self):
+        sources = ["عالي بن ابي طالب ذكر صفات", "هل كانوا", "هل كانوا هنا"]
+        reply = "1|علي بن أبي|پہلی\n2|هل كانوا|دوسری\n3|هل كانوا|تیسری"
+        self.assertEqual(translate._parse_llm(reply, sources), ["پہلی", "دوسری", "تیسری"])
+
+    def test_each_line_says_how_many_words_fit(self):
+        self.usage = llm.Usage()
+        asyncio.run(translate.translate_llm(["a", "b"], self.cfg, "openai", seconds=[2.0, 0.1]))
+        self.assertIn("1. [7 words] a\n2. [2 words] b", self.bodies()[0]["messages"][-1]["content"])
+
     def test_noise_does_not_stop_the_dub(self):
         FakeService.reply = staticmethod(lambda message: "1|ur a\n2|")
         self.assertEqual(self.run_translation(["a", "hmm"]), ["ur a", ""])
