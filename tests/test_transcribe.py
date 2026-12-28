@@ -92,6 +92,13 @@ class DeviceTest(unittest.TestCase):
         with mock.patch.object(FakeModel, "broken", ("cpu",)), self.assertRaisesRegex(RuntimeError, "cublas"):
             self.run_auto("cpu")
 
+    def test_start_times_move_out_of_pauses(self):
+        from desktop.models import _in_speech
+
+        speech = [(0.0, 9.15), (15.0, 100.0)]
+        self.assertEqual([_in_speech(*times, speech) for times in ((3, 8), (9.1, 19), (20, 25), (10, 12), (101, 102))],
+                         [3, 15.0, 20, 10, 101])
+
 
 if __name__ == "__main__":
     unittest.main()

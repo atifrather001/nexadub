@@ -167,6 +167,8 @@ class SettingsTest(unittest.TestCase):
             cache.save_transcript(Path(tmp), "a", "small", {"language": "ar"}, [{"text": "x"}])
             self.assertIsNotNone(cache.load_transcript(Path(tmp), "a", "small", ""))
             self.assertIsNone(cache.load_transcript(Path(tmp), "a", "small", "ar"))
+            with mock.patch.object(cache, "_TRANSCRIPT_VERSION", 99):
+                self.assertIsNone(cache.load_transcript(Path(tmp), "a", "small", ""))
 
     def test_a_key_comes_before_ollama(self):
         with mock.patch("desktop.config._ollama_available", return_value=True):

@@ -12,6 +12,10 @@ from pathlib import Path
 from typing import Optional
 
 
+# Change this when transcription changes, so saved transcripts are made again.
+_TRANSCRIPT_VERSION = 2
+
+
 def file_sha256(path: Path) -> str:
     h = hashlib.sha256()
     with open(path, "rb") as fh:
@@ -40,6 +44,8 @@ def load_transcript(
         data = json.loads(path.read_text(encoding="utf-8"))
     except Exception:
         return None
+    if data.get("version") != _TRANSCRIPT_VERSION:
+        return None
     if data.get("model") != model or not data.get("segments"):
         return None
     # The language the user chose, not the detected one: choosing it changes the transcript.
@@ -59,6 +65,7 @@ def save_transcript(
 ) -> Path:
     path = transcript_path(output_dir, audio_key)
     payload = {
+        "version": _TRANSCRIPT_VERSION,
         "model": model,
         "language": info.get("language"),
         "duration": info.get("duration"),

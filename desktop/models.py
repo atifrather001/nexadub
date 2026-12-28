@@ -15,6 +15,25 @@ _MLX_REPOS = {
 }
 
 
+def _speech_parts(audio_path: Path) -> list[tuple[float, float]]:
+    """Where somebody speaks, in seconds. faster-whisper does this by itself."""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    from app.transcribe import _load_wav_16k_mono
+
+    audio = _load_wav_16k_mono(audio_path)
+    parts = get_speech_timestamps(audio, VadOptions(min_silence_duration_ms=2000))
+    return [(part["start"] / 16000, part["end"] / 16000) for part in parts]
+
+
+def _in_speech(start: float, end: float, speech: list[tuple[float, float]]) -> float:
+    """Move a start time out of a pause, so that the dub doesn't speak too early."""
+    for part_start, part_end in speech:
+        if start < part_end - 0.2:  # a line can't start as the speech ends
+            return part_start if start < part_start < end else start
+    return start
+
+
 def transcribe_mlx(
     audio_path: Path,
     model_name: str,
@@ -30,11 +49,17 @@ def transcribe_mlx(
     import mlx_whisper
 
     repo = _MLX_REPOS.get(model_name, model_name)
+    speech = _speech_parts(audio_path)
     result = mlx_whisper.transcribe(
         str(audio_path),
         path_or_hf_repo=repo,
         language=language or None,
         verbose=False,
+        # Whisper makes up or repeats lines in music and silence, and then skips the
+        # speech after them. Only listen to the speech, and don't let one wrong line
+        # lead to the next.
+        clip_timestamps=[t for part in speech for t in part] or "0",
+        condition_on_previous_text=False,
     )
 
     segments: list[dict] = []
@@ -42,9 +67,8 @@ def transcribe_mlx(
         text = (seg.get("text") or "").strip()
         if not text:
             continue
-        segments.append(
-            {"start": float(seg.get("start", 0)), "end": float(seg.get("end", 0)), "text": text}
-        )
+        start, end = float(seg.get("start", 0)), float(seg.get("end", 0))
+        segments.append({"start": _in_speech(start, end, speech), "end": end, "text": text})
         if progress and result.get("duration"):
             progress(min(float(seg.get("end", 0)) / float(result["duration"]), 1.0), "transcribing")
 

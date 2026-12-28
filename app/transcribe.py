@@ -96,6 +96,8 @@ def _run(audio, model_size, device, compute, language, progress) -> tuple[List[d
         language=lang,
         vad_filter=True,
         beam_size=5,
+        # Otherwise one made-up line, often in music, can repeat and replace real speech.
+        condition_on_previous_text=False,
     )
     duration = float(info.duration or 0.0)
 
