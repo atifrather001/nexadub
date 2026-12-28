@@ -178,6 +178,7 @@
                 <option value="chromium">Chromium</option>
               </select>
             </label>
+            <p id="signin_status" class="hint signin-status" role="status"></p>
             <p class="hint windows-only">On Windows only Firefox works: Chrome, Edge and Brave lock their sign-in so other apps can't read it. Sign in to YouTube in Firefox, then choose it here. For the others, use a cookies.txt file.</p>
             <label class="field">
               <span class="field-label">Or use a cookies.txt file</span>
@@ -240,6 +241,7 @@
 
         <div id="error" class="error hidden"></div>
         <button type="button" id="show_signin" class="cta secondary small hidden">Set up YouTube sign-in</button>
+        <button type="button" id="show_gpu" class="cta secondary small hidden">Set up graphics card</button>
       </section>
 
       <section id="result" class="card result-card hidden">
@@ -316,6 +318,16 @@
             <p class="update-text" data-update-text role="status"></p>
           </div>
           <button type="button" class="cta secondary small" data-update-button>Check for Updates</button>
+        </div>
+        <div id="gpu_setup" class="settings-update gpu-setup hidden">
+          <div>
+            <span class="field-label">Graphics card</span>
+            <p id="gpu_text" class="update-text" role="status"></p>
+          </div>
+          <div class="gpu-buttons">
+            <button type="button" id="gpu_button" class="cta secondary small"></button>
+            <button type="button" id="gpu_remove" class="cta secondary small">Remove</button>
+          </div>
         </div>
         <label class="field desktop-only">
           <span class="field-label">Output folder</span>

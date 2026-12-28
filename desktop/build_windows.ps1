@@ -24,7 +24,10 @@ function Invoke-Smoke([string]$Exe) {
     Get-Content $env:NEXADUB_SMOKE_LOG -Encoding utf8
     if ($p.ExitCode -ne 0) { throw "Smoke test failed ($($p.ExitCode)): $Exe" }
 }
+# Once is enough for the 1.3 GB NVIDIA download.
+if ($TestInstall) { $env:NEXADUB_SMOKE_CUDA = '1' }
 Invoke-Smoke (Join-Path $payload 'NexaDub.exe')
+$env:NEXADUB_SMOKE_CUDA = $null
 
 $makensis = (Get-Command makensis.exe -ErrorAction SilentlyContinue).Source
 if (-not $makensis) { $makensis = Join-Path ${env:ProgramFiles(x86)} 'NSIS\makensis.exe' }

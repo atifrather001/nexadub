@@ -1,32 +1,31 @@
 """Speech-to-text using faster-whisper (local, offline)."""
 from __future__ import annotations
 
-import ctypes
 import logging
 import sys
 import wave
 from pathlib import Path
 from typing import Callable, List, Optional
 
-# What faster-whisper needs from NVIDIA CUDA 12 / cuDNN 9. A graphics card and
-# its driver are not enough: these come with a separate download.
-_CUDA_DLLS = ("cublas64_12.dll", "cudnn_ops64_9.dll")
+from app import cuda
 
 
-def _usable_device(device: str) -> str:
-    """Return "cpu" when a Windows PC lacks the NVIDIA libraries, else ``device``.
+def _usable_device(device: str, note: Callable[..., None] = lambda message, code="": None) -> str:
+    """Return "cpu" when a Windows PC can't use its graphics card, else ``device``.
 
     "auto" picks the graphics card whenever there is one, and then fails in the
-    middle of the work ("Library cublas64_12.dll is not found"). A missing cuDNN
-    can even end the whole program, so look before trying.
+    middle of the work when NVIDIA's libraries are missing, so look before trying.
     """
     if sys.platform != "win32" or device not in ("auto", "cuda"):
         return device
-    try:
-        for name in _CUDA_DLLS:
-            ctypes.WinDLL(name, winmode=0)
-    except OSError:
+    card = cuda.graphics_card()
+    if card is None:
+        note("No NVIDIA graphics card was found: transcribing on the processor.")
         return "cpu"
+    if not cuda.available():
+        note(f"NVIDIA's CUDA files aren't set up for your {card['name']}: transcribing on the processor.", "gpu_setup")
+        return "cpu"
+    note(f"Transcribing on your {card['name']}.")
     return device
 
 
@@ -63,19 +62,18 @@ def transcribe(
     compute: str,
     language: str,
     progress: Optional[Callable[[float, str], None]] = None,
-    note: Callable[[str], None] = lambda message: None,
+    note: Callable[..., None] = lambda message, code="": None,
 ) -> tuple[List[dict], dict]:
     """Transcribe audio into timestamped segments.
 
-    ``note`` receives messages for the user's log.
+    ``note`` receives messages for the user's log, and a code when the page can
+    offer help ("gpu_setup").
 
     Returns ``(segments, info)`` where each segment is
     ``{"start": float, "end": float, "text": str}``.
     """
     audio = _load_wav_16k_mono(audio_path)
-    wanted, device = device, _usable_device(device)
-    if device != wanted:
-        note("NVIDIA CUDA 12 libraries not found: transcribing on the processor.")
+    device = _usable_device(device, note)
     try:
         return _run(audio, model_size, device, compute, language, progress)
     except Exception as exc:  # noqa: BLE001

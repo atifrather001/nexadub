@@ -16,6 +16,11 @@ showSignin.addEventListener("click", () => {
   section.scrollIntoView({ behavior: "smooth", block: "center" });
   document.getElementById("cookies_browser").focus({ preventScroll: true });
 });
+const showGpu = document.getElementById("show_gpu");
+showGpu.addEventListener("click", () => {
+  document.getElementById("btn_settings").click();
+  document.getElementById("gpu_setup").scrollIntoView({ block: "center" });
+});
 const resultBox = document.getElementById("result");
 const player = document.getElementById("player");
 const playerNote = document.getElementById("player-note");
@@ -47,6 +52,24 @@ try {
 } catch (err) {
   /* localStorage may be unavailable */
 }
+
+// Say right away when the chosen browser isn't on this computer (desktop only).
+async function checkSignin() {
+  const select = document.getElementById("cookies_browser");
+  const status = document.getElementById("signin_status");
+  const browser = select.value;
+  const name = browser && select.selectedOptions[0].textContent;
+  const { found } = browser
+    ? await fetch(`/api/signin/${browser}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+    : {};
+  if (select.value !== browser) return;
+  status.classList.toggle("failed", found === false);
+  status.textContent = found === false
+    ? `${name} wasn't found on this computer. Install it, open it and sign in to YouTube, or choose Off.`
+    : found ? `${name} was found. Make sure it is signed in to YouTube.` : "";
+}
+document.getElementById("cookies_browser").addEventListener("change", checkSignin);
+checkSignin();
 
 // --- OpenAI key ---
 // Desktop: kept in Windows Credential Manager or the Mac Keychain, and read only
@@ -198,6 +221,7 @@ function handleEvent(ev) {
     if (ev.message) statusText.textContent = `${ev.message}… ${pct}%`;
   } else if (type === "info") {
     logLine(`ℹ ${ev.message}`);
+    if (ev.code === "gpu_setup" && isDesktop()) showGpu.classList.remove("hidden");
   } else if (type === "done") {
     barFill.style.width = "100%";
     statusText.textContent = ev.message || "Dubbing complete";
@@ -235,6 +259,7 @@ function handleEvent(ev) {
     loadHistory();
   } else if (type === "error") {
     errorEl.textContent = ev.message;
+    if (ev.detail) logLine(`Details: ${ev.detail}`);
     showSignin.classList.toggle("hidden", ev.code !== "youtube_signin");
     errorEl.classList.remove("hidden");
     submitBtn.disabled = false;
@@ -255,6 +280,7 @@ form.addEventListener("submit", async (e) => {
   errorEl.classList.add("hidden");
   errorEl.textContent = "";
   showSignin.classList.add("hidden");
+  showGpu.classList.add("hidden");
   resultBox.classList.add("hidden");
   player.removeAttribute("src");
   player.classList.remove("hidden");
@@ -452,6 +478,30 @@ for (const button of document.querySelectorAll("[data-update-button]")) {
   });
 }
 
+// --- Graphics card (Windows desktop app): the work happens in desktop/cuda_setup.py ---
+let gpuTimer = null;
+const gpuButton = document.getElementById("gpu_button");
+const gpuRemove = document.getElementById("gpu_remove");
+
+function showGpuState(state) {
+  const text = document.getElementById("gpu_text");
+  text.textContent = state.text;
+  text.classList.toggle("failed", state.status === "error");
+  gpuButton.textContent = state.button;
+  gpuButton.dataset.action = state.action;
+  gpuButton.classList.toggle("hidden", !state.button);
+  gpuRemove.classList.toggle("hidden", !state.remove);
+  if (state.status === "ready") showGpu.classList.add("hidden");
+  clearTimeout(gpuTimer);
+  if (state.status === "working") {
+    gpuTimer = setTimeout(async () => showGpuState(await window.pywebview.api.gpu_state()), 500);
+  }
+}
+gpuButton.addEventListener("click", async () => {
+  showGpuState(await window.pywebview.api.gpu_act(gpuButton.dataset.action));
+});
+gpuRemove.addEventListener("click", async () => showGpuState(await window.pywebview.api.gpu_act("remove")));
+
 // --- Settings: defaults that fill in the main form ---
 const SETTINGS_KEY = "nexaDub.settings";
 // settings dialog field -> main form field
@@ -496,6 +546,10 @@ document.getElementById("btn_settings").addEventListener("click", () => {
   const settings = readSettings();
   for (const name of Object.keys(SETTING_FIELDS)) setField(`setting_${name}`, settings[name]);
   settingsDialog.showModal();
+  if (isDesktop() && document.body.classList.contains("windows")) {
+    document.getElementById("gpu_setup").classList.remove("hidden");
+    window.pywebview.api.gpu_state().then(showGpuState).catch(() => {});
+  }
 });
 for (const id of ["btn_settings_close", "btn_settings_cancel"]) {
   document.getElementById(id).addEventListener("click", () => settingsDialog.close());

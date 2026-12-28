@@ -107,6 +107,13 @@ you to allow NexaDub in System Settings › Privacy & Security, and Windows Smar
 **Check for Updates** (in About and Settings) downloads the newest installer from GitHub Releases into
 Downloads, verifies its SHA-256 and opens it.
 
+### Transcribe on an NVIDIA graphics card (Windows)
+
+A card and its driver are not enough: NVIDIA's CUDA 12 files are needed too. **Settings › Graphics card ›
+Set Up** downloads them (1.3 GB, from NVIDIA's packages on PyPI, under NVIDIA's license) into
+`%LOCALAPPDATA%\NexaDub\cuda`, then tests the card. NexaDub uses the processor until that test has passed,
+and whenever the card fails during a dub. **Remove** deletes the files again.
+
 ### Build the installers
 
 The version number is in `desktop/version.py`. Release files must keep the names the scripts give them,
@@ -205,6 +212,7 @@ urdu-dub/
 │   ├── download.py      # yt-dlp downloader
 │   ├── media.py         # ffmpeg helpers
 │   ├── transcribe.py    # faster-whisper
+│   ├── cuda.py          # finds the NVIDIA card and its files (Windows)
 │   ├── translate.py     # OpenAI / Google translation
 │   ├── tts.py           # edge-tts / gTTS
 │   ├── config.py        # environment configuration
@@ -218,6 +226,7 @@ urdu-dub/
 │   ├── models.py        # MLX Whisper + Ollama translation
 │   ├── fileio.py        # local file handling
 │   ├── updates.py       # Check for Updates
+│   ├── cuda_setup.py    # downloads and tests the NVIDIA files (Windows)
 │   ├── version.py       # version number, links, installer names
 │   ├── nexadub.spec     # PyInstaller spec for .app / .exe
 │   ├── build_mac.sh     # Mac installer

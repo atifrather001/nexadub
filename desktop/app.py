@@ -21,7 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from desktop import config as desktop_config
 from desktop import fileio, models
 from desktop.version import APP_NAME, APP_VERSION, COPYRIGHT, REPO_URL, TAGLINE
-from app import cache, media, subtitles, tts
+from app import cache, download as downloader, media, subtitles, tts
 from app.jobs import JobManager
 from app.pipeline import DubbingPipeline
 
@@ -172,6 +172,12 @@ async def system_info() -> dict:
         "app_dir": str(dcfg.app_dir),
         "output_dir": str(dcfg.output_dir),
     }
+
+
+@app.get("/api/signin/{browser}")
+def signin_browser(browser: str) -> dict:
+    """Whether a browser's sign-in data is on this computer. Nothing in it is read."""
+    return {"found": downloader.browser_found(browser)}
 
 
 @app.get("/api/jobs")
@@ -432,7 +438,7 @@ async def start_dub(request: Request) -> dict:
             import traceback
 
             job.error = f"{exc}\n{traceback.format_exc()}"
-            job.emit("error", message=str(exc), code=getattr(exc, "code", ""))
+            job.emit("error", message=str(exc), code=getattr(exc, "code", ""), detail=getattr(exc, "detail", ""))
 
     asyncio.create_task(_run())
     return {"job_id": job.id}

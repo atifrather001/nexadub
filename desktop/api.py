@@ -12,7 +12,9 @@ import webbrowser
 from pathlib import Path
 from typing import Optional
 
+from app import cuda
 from desktop import keystore
+from desktop.cuda_setup import CudaSetup
 from desktop.updates import Updater
 from desktop.version import APP_NAME, APP_VERSION, REPO_URL, installer_name
 
@@ -68,6 +70,7 @@ class DesktopAPI:
             installer_name=installer_name,
             open_path=open_path,
         )
+        self._cuda = CudaSetup(cuda.folder())
 
     def update_state(self) -> dict:
         """What the Check for Updates button and the line under it show."""
@@ -85,6 +88,19 @@ class DesktopAPI:
             for window in list(webview.windows):
                 window.destroy()
         return self._updater.state()
+
+    def gpu_state(self) -> dict:
+        """What the graphics card part of Settings shows."""
+        return self._cuda.state()
+
+    def gpu_act(self, action: str) -> dict:
+        if action == "run":
+            return self._cuda.start()
+        if action == "remove":
+            return self._cuda.remove()
+        if action == "cancel":
+            self._cuda.cancel()
+        return self._cuda.state()
 
     # The saved key only travels over this bridge, never over the local web
     # server, which other programs on the computer could call.

@@ -130,4 +130,10 @@ Section "Uninstall"
     Delete "$INSTDIR\Uninstall.exe"
     ; Never recursively delete the application directory.
     RMDir "$INSTDIR"
+    ; Updates run this uninstaller silently, and must keep these files.
+    IfFileExists "$LOCALAPPDATA\NexaDub\cuda\*.*" 0 cuda_done
+      MessageBox MB_YESNO|MB_ICONQUESTION "Also remove the NVIDIA files NexaDub downloaded for your graphics card (2 GB)?" /SD IDNO IDNO cuda_done
+      RMDir /r "$LOCALAPPDATA\NexaDub\cuda"
+      RMDir "$LOCALAPPDATA\NexaDub"
+  cuda_done:
 SectionEnd

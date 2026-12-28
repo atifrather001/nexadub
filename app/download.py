@@ -11,41 +11,104 @@ from pathlib import Path
 from typing import Callable, Optional, Tuple
 
 import yt_dlp
+from yt_dlp import cookies
 
 
 class DownloadError(Exception):
     """A failure whose message is shown to the user.
 
     ``code`` "youtube_signin" makes the page offer the sign-in options.
+    ``detail`` is the original error, for the log.
     """
 
-    def __init__(self, message: str, code: str = "") -> None:
+    def __init__(self, message: str, code: str = "", detail: str = "") -> None:
         super().__init__(message)
         self.code = code
+        self.detail = detail
 
 
-def explain(error: Exception, cookies_file: str | None, cookies_browser: str | None) -> DownloadError:
-    """Turn a yt-dlp error into plain language."""
+def browser_found(browser: str) -> Optional[bool]:
+    """Whether Firefox has a profile here. None for browsers this can't tell.
+
+    Only looks for the file; it isn't opened.
+    """
+    if browser != "firefox":
+        return None
+    try:
+        return any(True for _ in cookies._firefox_cookie_dbs(cookies._firefox_browser_dirs()))
+    except Exception:  # noqa: BLE001 - yt-dlp internals, only used for a hint
+        return None
+
+
+def _signed_in(jar) -> Optional[bool]:
+    """Whether the cookies hold a YouTube sign-in. None when there are none to look at."""
+    if jar is None:
+        return None
+    return any(c.name in ("SAPISID", "__Secure-1PAPISID", "__Secure-3PAPISID")
+               and c.domain.lstrip(".").endswith("youtube.com") for c in jar)
+
+
+def explain(
+    error: BaseException, cookies_file: str | None, cookies_browser: str | None, signed_in: Optional[bool] = None,
+) -> DownloadError:
+    """Turn a yt-dlp error into plain language.
+
+    ``signed_in`` says whether the cookies that were read hold a YouTube sign-in.
+    """
     text = re.sub(r"\x1b\[[0-9;]*m", "", str(error)).removeprefix("ERROR: ").strip()
     low = text.lower()
     browser = (cookies_browser or "").capitalize()
-    if "not a bot" in low:
-        if cookies_file or cookies_browser:
-            source = "cookies.txt file" if cookies_file else f"{browser} sign-in"
-            return DownloadError(
-                f"YouTube didn't accept your {source}. It may have expired or belong to a browser "
-                "that isn't signed in to YouTube. Sign in again there, then try once more.", "youtube_signin")
-        return DownloadError(
-            "YouTube wants you to sign in before it lets this video be downloaded. It does this for some "
-            "videos and connections, and it can come and go. Try again later, or let NexaDub use your own "
-            "YouTube sign-in.", "youtube_signin")
-    if "netscape format" in low:
-        return DownloadError(
-            "The cookies.txt file can't be read. Export it again in Netscape format.", "youtube_signin")
-    if cookies_browser and ("cookie" in low or "dpapi" in low):
-        return DownloadError(
-            f"NexaDub couldn't read the YouTube sign-in from {browser}. Check that {browser} is installed and "
-            "signed in to YouTube, or use a cookies.txt file.", "youtube_signin")
+
+    def signin(message: str) -> DownloadError:
+        return DownloadError(message, "youtube_signin", text)
+
+    # yt-dlp wraps the reason it couldn't load cookies: look through the chain.
+    chain, cause = [], error
+    while cause is not None and cause not in chain:
+        chain.append(cause)
+        cause = cause.__cause__ or cause.__context__
+    if any(isinstance(e, cookies.CookieLoadError) for e in chain):
+        if "netscape format" in low:
+            return signin("The cookies.txt file can't be read. Export it again in Netscape format.")
+        if not cookies_browser:
+            return signin("The cookies.txt file can't be read.")
+        if any(isinstance(e, PermissionError) for e in chain):
+            return signin(
+                f"This computer didn't let NexaDub open {browser}'s sign-in data. Close {browser} and try again, "
+                "or use a cookies.txt file.")
+        if any(isinstance(e, FileNotFoundError) for e in chain):
+            return signin(
+                f"NexaDub can't find {browser} on this computer. Install {browser}, open it and sign in to YouTube, "
+                "then try again. Or set the YouTube sign-in to Off, or use a cookies.txt file.")
+        return signin(
+            f"NexaDub found {browser} but couldn't read its sign-in data. The log shows the reason. "
+            "You can use a cookies.txt file instead.")
+
+    bot = "not a bot" in low
+    if bot or "--cookies" in low:
+        source = "cookies.txt file" if cookies_file else browser
+        if source and signed_in is False and "[youtube" in low:
+            return signin(
+                f"Your {source} was read, but it isn't signed in to YouTube. Sign in to YouTube there, then try again."
+                if cookies_file else
+                f"{browser} was found, but it isn't signed in to YouTube. Open {browser}, sign in to YouTube, "
+                "then try again.")
+        if bot and source:
+            return signin(
+                f"YouTube didn't accept the sign-in from your {source}. It may have expired. Sign in to YouTube "
+                "again there, then try once more.")
+        if bot:
+            return signin(
+                "YouTube wants you to sign in before it lets this video be downloaded. It does this for some "
+                "videos and connections, and it can come and go. Try again later, or let NexaDub use your own "
+                "YouTube sign-in.")
+        # Age limits, private videos, members only: keep the site's words, drop yt-dlp's command line help.
+        reason = re.split(r"\.?\s+(?:Use|Try|Pass)\s+--cookies", text, maxsplit=1)[0]
+        reason = re.sub(r"^\[[^\]]+\]\s+(?:\S+:\s+)?", "", reason).rstrip(".")
+        if source:
+            return signin(f"This video needs an account that is allowed to watch it, and the sign-in from your "
+                          f"{source} wasn't enough. The site says: {reason}.")
+        return signin(f"This video can only be downloaded with a sign-in. The site says: {reason}.")
     return DownloadError(f"The video couldn't be downloaded. {text}")
 
 
@@ -122,11 +185,14 @@ def download_video(
 
         opts["match_filter"] = match_filter
 
+    jar = None
     try:
         with yt_dlp.YoutubeDL(opts) as ydl:
+            if cookies_file or cookies_browser:
+                jar = ydl.cookiejar  # loads them, so a problem there is reported first
             info = ydl.extract_info(url, download=True)
     except Exception as exc:  # noqa: BLE001 - cookie errors come in many types
-        raise explain(exc, cookies_file, cookies_browser) from exc
+        raise explain(exc, cookies_file, cookies_browser, _signed_in(jar)) from exc
 
     title = (info or {}).get("title") or "video"
 

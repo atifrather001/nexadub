@@ -52,6 +52,10 @@ def prepare_environment() -> None:
         path += [p for p in ("/opt/homebrew/bin", "/usr/local/bin") if p not in path]
     os.environ["PATH"] = os.pathsep.join(path)
 
+    if sys.platform == "win32" and os.environ.get("LOCALAPPDATA"):
+        # Local, not roaming: the NVIDIA files take 2 GB.
+        os.environ.setdefault("NEXADUB_CUDA", str(Path(os.environ["LOCALAPPDATA"]) / "NexaDub" / "cuda"))
+
     if sys.platform == "win32":
         # Without this every ffmpeg call flashes a black console window.
         original = subprocess.Popen.__init__
@@ -145,6 +149,9 @@ def smoke_test(speech: str | None) -> None:
 
         mx.eval(mx.ones(4) * 2)
 
+    if os.environ.get("NEXADUB_SMOKE_CUDA"):
+        smoke_test_cuda()
+
     if speech:
         import tempfile
 
@@ -165,6 +172,26 @@ def smoke_test(speech: str | None) -> None:
                 raise RuntimeError(f"Unexpected transcript: {text!r}")
 
 
+def smoke_test_cuda() -> None:
+    """Fetch the NVIDIA files for real and load them. The build machine has no
+    NVIDIA card, so the last step, transcribing on one, has to fail cleanly."""
+    import tempfile
+
+    from desktop.cuda_setup import COMPLETE, CudaSetup
+
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        folder = Path(tmp) / "cuda"
+        os.environ["NEXADUB_CUDA"] = str(folder)
+        setup = CudaSetup(folder, card=lambda: {"name": "Test card", "memory": 8 << 30, "cuda": 12090})
+        state = setup.run()
+        print("NVIDIA setup:", state["text"])
+        if (not (folder / COMPLETE).is_file() or "didn't pass its test" not in state["text"]
+                or "couldn't be loaded" in state["text"] or "unexpectedly" in state["text"]):
+            raise RuntimeError("The NVIDIA files don't work")
+        if setup.remove()["remove"]:
+            raise RuntimeError("The NVIDIA files weren't removed")
+
+
 def main() -> None:
     multiprocessing.freeze_support()
     prepare_environment()
@@ -181,6 +208,20 @@ def main() -> None:
             import traceback
 
             traceback.print_exc()
+            os._exit(1)
+        os._exit(0)
+
+    if "--gpu-check" in sys.argv:
+        # Started by desktop/cuda_setup.py, which reads the answer from this file.
+        result = Path(sys.argv[sys.argv.index("--gpu-check") + 1])
+        try:
+            from app import cuda
+            from desktop.cuda_setup import check_card
+
+            check_card(cuda.folder())
+            result.write_text("ok", encoding="utf-8")
+        except BaseException as exc:
+            result.write_text(f"{type(exc).__name__}: {exc}", encoding="utf-8")
             os._exit(1)
         os._exit(0)
 
