@@ -38,7 +38,6 @@ const downloadLink = document.getElementById("download");
 
 let currentJob = null;
 let appVersion = ""; // known in the desktop app
-const KEY_STORAGE = "urduDub.openaiKey";
 
 // True once pywebview has added its API, which can happen after this script runs.
 const isDesktop = () => Boolean(window.pywebview && window.pywebview.api && window.pywebview.api.select_file);
@@ -71,78 +70,95 @@ async function checkSignin() {
 document.getElementById("cookies_browser").addEventListener("change", checkSignin);
 checkSignin();
 
-// --- OpenAI key ---
+// --- API keys ---
 // Desktop: kept in Windows Credential Manager or the Mac Keychain, and read only
-// when a dub needs it. KEY_SAVED holds the store's name, never the key.
-// Web server: kept in this browser's localStorage.
-const KEY_SAVED = "nexaDub.keySavedIn";
-const keyField = document.getElementById("openai_api_key");
-const rememberKey = document.getElementById("remember_key");
-const keyStatus = document.getElementById("key_status");
-const removeKey = document.getElementById("remove_key");
-keyField.value = localStorage.getItem(KEY_STORAGE) || "";
+// when a dub needs it. localStorage[saved] holds the store's name, never the key.
+// Web server: kept in this browser's localStorage, under [plain].
+function apiKey(provider, name, hint, plain, saved) {
+  const field = document.getElementById(`${provider}_api_key`);
+  const remember = document.getElementById(`${provider}_remember`);
+  const status = document.getElementById(`${provider}_key_status`);
+  const remove = document.getElementById(`${provider}_remove_key`);
+  field.value = localStorage.getItem(plain) || "";
 
-function showSavedKey() {
-  const store = localStorage.getItem(KEY_SAVED);
-  keyField.placeholder = store ? "Saved. Type a new key to replace it" : "sk-…";
-  keyStatus.textContent = store ? `Your key is saved in the ${store}.` : "";
-  removeKey.classList.toggle("hidden", !store);
+  function show() {
+    const store = localStorage.getItem(saved);
+    field.placeholder = store ? "Saved. Type a new key to replace it" : hint;
+    status.textContent = store ? `Your key is saved in the ${store}.` : "";
+    remove.classList.toggle("hidden", !store);
+  }
+
+  async function store() {
+    const key = field.value.trim();
+    if (!isDesktop()) {
+      if (remember.checked && key) localStorage.setItem(plain, key);
+      else localStorage.removeItem(plain);
+      return;
+    }
+    if (!remember.checked) {
+      localStorage.removeItem(plain);
+      return;
+    }
+    if (!key) return;
+    const result = await window.pywebview.api.save_key(key, provider);
+    if (result.error) {
+      status.textContent = `${result.error} It is used until you close NexaDub.`;
+      return;
+    }
+    // Only now that the store has it: drop the unencrypted copy older versions kept.
+    localStorage.removeItem(plain);
+    localStorage.setItem(saved, result.store);
+    if (field.value.trim() === key) field.value = "";
+    show();
+  }
+  field.addEventListener("change", store);
+  remember.addEventListener("change", store);
+  remove.addEventListener("click", async () => {
+    const { error } = await window.pywebview.api.delete_key(provider);
+    if (error) {
+      status.textContent = error;
+      return;
+    }
+    localStorage.removeItem(saved);
+    show();
+  });
+  show();
+
+  // The key for a dub: the typed one, else the saved one if this translation can use it.
+  async function get(backend) {
+    if (![provider, "auto"].includes(backend)) return "";
+    const typed = field.value.trim();
+    if (typed) {
+      await store();
+      return typed;
+    }
+    let error = `Enter your ${name} API key in ${name} translation settings, or choose another translation.`;
+    if (isDesktop() && localStorage.getItem(saved)) {
+      const result = await window.pywebview.api.load_key(provider);
+      if (result.key) return result.key;
+      error = result.error;
+      if (!error) {
+        error = `The saved ${name} key is no longer there. Enter it again.`;
+        localStorage.removeItem(saved);
+        show();
+      }
+      if (backend === "auto") logLine(`ℹ ${error}`);
+    }
+    // A server can have its own key, which this page doesn't know about.
+    if (backend === provider && isDesktop()) throw new Error(error);
+    return "";
+  }
+  return { get, store };
 }
+const openaiKey = apiKey("openai", "OpenAI", "sk-…", "urduDub.openaiKey", "nexaDub.keySavedIn");
+const claudeKey = apiKey("claude", "Claude", "sk-ant-…", "nexaDub.claudeKey", "nexaDub.claudeKeySavedIn");
 
-async function storeKey() {
-  const key = keyField.value.trim();
-  if (!isDesktop()) {
-    if (rememberKey.checked && key) localStorage.setItem(KEY_STORAGE, key);
-    else localStorage.removeItem(KEY_STORAGE);
-    return;
-  }
-  if (!rememberKey.checked) {
-    localStorage.removeItem(KEY_STORAGE);
-    return;
-  }
-  if (!key) return;
-  const { error, store } = await window.pywebview.api.save_key(key);
-  if (error) {
-    keyStatus.textContent = `${error} It is used until you close NexaDub.`;
-    return;
-  }
-  // Only now that the store has it: drop the unencrypted copy older versions kept.
-  localStorage.removeItem(KEY_STORAGE);
-  localStorage.setItem(KEY_SAVED, store);
-  if (keyField.value.trim() === key) keyField.value = "";
-  showSavedKey();
-}
-keyField.addEventListener("change", storeKey);
-rememberKey.addEventListener("change", storeKey);
-removeKey.addEventListener("click", async () => {
-  const { error } = await window.pywebview.api.delete_key();
-  if (error) {
-    keyStatus.textContent = error;
-    return;
-  }
-  localStorage.removeItem(KEY_SAVED);
-  showSavedKey();
-});
-showSavedKey();
-
-// The key for a dub: the typed one, else the saved one if this translation can use it.
-async function keyFor(backend) {
-  const typed = keyField.value.trim();
-  if (typed) {
-    await storeKey();
-    return typed;
-  }
-  if (!isDesktop() || !localStorage.getItem(KEY_SAVED) || !["openai", "auto"].includes(backend)) return "";
-  let { key, error } = await window.pywebview.api.load_key();
-  if (key) return key;
-  if (!error) {
-    error = "The saved OpenAI key is no longer there. Enter it again.";
-    localStorage.removeItem(KEY_SAVED);
-    showSavedKey();
-  }
-  if (backend === "openai") throw new Error(error);
-  logLine(`ℹ ${error}`);
-  return "";
+// Remember the chosen models between launches.
+const REMEMBERED = ["openai_model", "openai_base_url", "anthropic_model"];
+for (const id of REMEMBERED) {
+  const el = document.getElementById(id);
+  el.value = localStorage.getItem(`nexaDub.${id}`) || "";
+  el.addEventListener("change", () => localStorage.setItem(`nexaDub.${id}`, el.value.trim()));
 }
 
 function formatSize(bytes) {
@@ -311,6 +327,8 @@ form.addEventListener("submit", async (e) => {
     openai_api_key: "",
     openai_base_url: document.getElementById("openai_base_url").value.trim(),
     openai_model: document.getElementById("openai_model").value.trim(),
+    anthropic_api_key: "",
+    anthropic_model: document.getElementById("anthropic_model").value.trim(),
     transcribe_backend: document.getElementById("use_mlx").checked ? "mlx" : "faster-whisper",
     ollama_base_url: document.getElementById("ollama_base_url").value.trim(),
     ollama_model: document.getElementById("ollama_model").value.trim(),
@@ -332,7 +350,8 @@ form.addEventListener("submit", async (e) => {
   }
 
   try {
-    payload.openai_api_key = await keyFor(payload.backend);
+    payload.openai_api_key = await openaiKey.get(payload.backend);
+    payload.anthropic_api_key = await claudeKey.get(payload.backend);
     const resp = await fetch("/api/dub", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -569,12 +588,26 @@ document.getElementById("btn_settings_save").addEventListener("click", () => {
   settingsDialog.close();
 });
 
+// Small was the default up to 2.1.4, and mishears too much to translate well. Raise
+// it once; choosing Small again after that is respected.
+function raiseSpeechModel() {
+  const done = "nexaDub.speechModelRaised";
+  if (localStorage.getItem(done)) return;
+  localStorage.setItem(done, "1");
+  const settings = readSettings();
+  if ((settings.whisper_model || "small") !== "small") return;
+  settings.whisper_model = "large-v3-turbo";
+  localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  applySettings(settings);
+}
+
 // --- Desktop-only controls ---
 function enableDesktop() {
   if (!isDesktop()) return;
   if (document.body.classList.contains("desktop")) return;
   document.body.classList.add("desktop");
-  storeKey(); // moves a key saved by 2.1.2 or older
+  raiseSpeechModel();
+  openaiKey.store(); // moves a key saved by 2.1.2 or older
   window.pywebview.api.update_state().then(showUpdate).catch(() => {});
 }
 window.addEventListener("pywebviewready", enableDesktop);

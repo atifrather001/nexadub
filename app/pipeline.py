@@ -6,7 +6,7 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 
-from . import cache, download, media, subtitles, transcribe, translate, tts
+from . import cache, download, llm, media, subtitles, transcribe, translate, tts
 from .config import Config
 
 
@@ -28,6 +28,8 @@ class DubbingPipeline:
         api_key: str | None = None,
         base_url: str | None = None,
         llm_model: str | None = None,
+        anthropic_api_key: str | None = None,
+        anthropic_model: str | None = None,
         mode: str | None = None,
         subtitle_mode: str | None = None,
         glossary: str | None = None,
@@ -52,6 +54,8 @@ class DubbingPipeline:
             openai_api_key=api_key or self.cfg.openai_api_key,
             openai_base_url=base_url or self.cfg.openai_base_url,
             openai_model=llm_model or self.cfg.openai_model,
+            anthropic_api_key=anthropic_api_key or self.cfg.anthropic_api_key,
+            anthropic_model=anthropic_model or self.cfg.anthropic_model,
             mode=(mode or self.cfg.mode),
             subtitle_mode=(subtitle_mode or self.cfg.subtitle_mode),
             glossary=(glossary if glossary is not None else self.cfg.glossary),
@@ -98,7 +102,8 @@ class DubbingPipeline:
         # 3. Transcribe (with an on-disk cache keyed by audio content) ------
         self.emit("stage", stage="transcribe", status="active", message="Transcribing speech…")
         audio_key = await asyncio.to_thread(cache.file_sha256, wav)
-        cached = cache.load_transcript(cfg.output_dir, audio_key, cfg.whisper_model)
+        cached = cache.load_transcript(
+            cfg.output_dir, audio_key, cfg.whisper_model, cfg.source_language)
 
         if cached is not None and cached.get("segments"):
             segments = cached["segments"]
@@ -155,35 +160,37 @@ class DubbingPipeline:
             self.emit("info", message=f"Detected language: {info.get('language') or 'unknown'}")
             await asyncio.to_thread(
                 cache.save_transcript,
-                cfg.output_dir, audio_key, cfg.whisper_model, info, segments,
+                cfg.output_dir, audio_key, cfg.whisper_model, info, segments, cfg.source_language,
             )
 
         self.emit("stage", stage="transcribe", status="done", message=f"Transcribed {len(segments)} segments")
 
-        # 4. Translate (reuse cached translation when the backend matches) ---
-        resolved_backend = cfg.resolved_backend()
-        if cfg.translation_backend == "openai" and not cfg.openai_api_key:
-            self.emit(
-                "info",
-                message="No OPENAI_API_KEY is set for the OpenAI backend — using fallback instead.",
-            )
+        # 4. Translate (reuse the saved translation when the settings match) --
+        resolved_backend = await asyncio.to_thread(cfg.resolved_backend)
+        uses_llm = resolved_backend in translate.LLM_BACKENDS
+        if cfg.missing_key():
+            name = "Claude" if cfg.translation_backend == "claude" else "OpenAI"
+            self.emit("info", message=f"There is no {name} API key, so {resolved_backend.title()} translates instead.")
+        if cfg.llm_correct and not uses_llm:
+            self.emit("info", message="LLM proofread needs OpenAI or Claude — skipped.")
 
-        will_proofread = bool(cfg.llm_correct and resolved_backend == "openai")
-        if cfg.llm_correct and not will_proofread:
-            self.emit("info", message="LLM proofread needs the OpenAI-compatible backend — skipped.")
-
+        settings = translate.settings_key(cfg, resolved_backend, title)
         cached_translation = (
             cached is not None
-            and cached.get("translation_backend") == resolved_backend
-            and bool(cached.get("llm_correct", False)) == will_proofread
-            and all((s.get("translated") or "").strip() for s in segments)
+            and cached.get("translation_key") == settings
+            and all("translated" in s for s in segments)
         )
 
         if cached_translation:
             self.emit("info", message="Reusing cached Urdu translation")
             self.emit("stage", stage="translate", status="done", message="Translation complete (cached)")
         else:
+            translator = {
+                "openai": cfg.openai_model, "claude": cfg.anthropic_model,
+                "ollama": f"Ollama {cfg.ollama_model}", "google": "Google (free)",
+            }[resolved_backend]
             self.emit("stage", stage="translate", status="active", message="Translating to Urdu…")
+            self.emit("info", message=f"Translating with {translator}")
             texts = [s["text"] for s in segments]
 
             # Choose translation backend
@@ -195,32 +202,27 @@ class DubbingPipeline:
                     texts, cfg.ollama_base_url, cfg.ollama_model, cfg.glossary,
                     lambda p, m: self.emit("progress", stage="translate", percent=p, message=m),
                 )
+            elif uses_llm:
+                usage = llm.Usage()
+                translated = await translate.translate_llm(
+                    texts, cfg, resolved_backend,
+                    lambda p, m: self.emit("progress", stage="translate", percent=p, message=m),
+                    title=title, language=info.get("language") or "", usage=usage,
+                )
+                self.emit("info", message=f"Used {usage.input:,} input and {usage.output:,} output tokens")
             else:
-                translated = await translate.translate(
-                    texts, cfg, lambda p, m: self.emit("progress", stage="translate", percent=p, message=m)
+                translated = await asyncio.to_thread(
+                    translate.translate_google,
+                    texts, lambda p, m: self.emit("progress", stage="translate", percent=p, message=m),
                 )
 
             for seg, urdu in zip(segments, translated):
                 seg["translated"] = urdu
 
-            if will_proofread:
-                self.emit(
-                    "stage", stage="translate", status="active",
-                    message="Proofreading the Urdu with the LLM…",
-                )
-                fixed = await translate.proofread(
-                    [s.get("translated") or "" for s in segments],
-                    cfg,
-                    lambda p, m: self.emit("progress", stage="translate", percent=p, message=m),
-                )
-                for seg, text in zip(segments, fixed):
-                    if text and text.strip():
-                        seg["translated"] = text.strip()
-
             await asyncio.to_thread(
                 cache.save_transcript,
                 cfg.output_dir, audio_key, cfg.whisper_model, info, segments,
-                resolved_backend, will_proofread,
+                cfg.source_language, settings,
             )
             self.emit("stage", stage="translate", status="done", message="Translation complete")
 

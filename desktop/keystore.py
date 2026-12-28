@@ -1,4 +1,4 @@
-"""The OpenAI API key, kept in Windows Credential Manager or the Mac Keychain."""
+"""The OpenAI and Claude API keys, kept in Windows Credential Manager or the Mac Keychain."""
 from __future__ import annotations
 
 import logging
@@ -8,7 +8,8 @@ import sys
 from desktop.version import APP_NAME
 
 STORE_NAME = {"darwin": "Mac Keychain", "win32": "Windows Credential Manager"}.get(sys.platform, "")
-_ACCOUNT = "OpenAI API key"
+# "openai" keeps the name 2.1.3 gave it, so saved keys are still found.
+_ACCOUNTS = {"openai": "OpenAI API key", "claude": "Claude API key"}
 
 
 def _service() -> str:
@@ -34,32 +35,32 @@ def _failed(action: str) -> str:
     return f"NexaDub couldn't {action} the key in the {STORE_NAME or 'password store'}."
 
 
-def save(key: str) -> str:
+def save(key: str, provider: str = "openai") -> str:
     """Store the key. Returns an error message, or "" when it is really there."""
     try:
         backend = _backend()
-        backend.set_password(_service(), _ACCOUNT, key)
-        if backend.get_password(_service(), _ACCOUNT) == key:
+        backend.set_password(_service(), _ACCOUNTS[provider], key)
+        if backend.get_password(_service(), _ACCOUNTS[provider]) == key:
             return ""
         return f"The {STORE_NAME} didn't keep the key."
     except Exception:  # noqa: BLE001
         return _failed("save")
 
 
-def load() -> tuple[str, str]:
+def load(provider: str = "openai") -> tuple[str, str]:
     """Return ``(key, error)``; both are "" when no key is stored."""
     try:
-        return _backend().get_password(_service(), _ACCOUNT) or "", ""
+        return _backend().get_password(_service(), _ACCOUNTS[provider]) or "", ""
     except Exception:  # noqa: BLE001
         return "", _failed("read")
 
 
-def delete() -> str:
+def delete(provider: str = "openai") -> str:
     """Remove the key. Returns an error message, or ""."""
     try:
         backend = _backend()
-        if backend.get_password(_service(), _ACCOUNT) is not None:
-            backend.delete_password(_service(), _ACCOUNT)
+        if backend.get_password(_service(), _ACCOUNTS[provider]) is not None:
+            backend.delete_password(_service(), _ACCOUNTS[provider])
         return ""
     except Exception:  # noqa: BLE001
         return _failed("remove")

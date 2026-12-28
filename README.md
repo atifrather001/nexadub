@@ -132,14 +132,16 @@ Create a `.env` file in `urdu-dub/` to set defaults:
 ```
 # Whisper
 WHISPER_BACKEND=mlx          # mlx (Apple Silicon) / faster-whisper / auto
-WHISPER_MODEL=small          # small / medium / large-v3 / large-v3-turbo
+WHISPER_MODEL=large-v3-turbo # small / medium / large-v3 / large-v3-turbo
 
 # Translation
-TRANSLATION_BACKEND=auto     # auto (Ollama → OpenAI → Google) / ollama / openai / google
+TRANSLATION_BACKEND=auto     # auto (OpenAI → Claude → Ollama → Google) / openai / claude / ollama / google
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=qwen2.5:7b
 OPENAI_API_KEY=sk-…          # optional, for OpenAI backend
-OPENAI_MODEL=gpt-4o-mini
+OPENAI_MODEL=gpt-6.2-sol
+ANTHROPIC_API_KEY=sk-ant-…   # optional, for Claude
+ANTHROPIC_MODEL=claude-opus-5-6
 
 # Auth (optional HTTP Basic Auth)
 AUTH_USER=atif
@@ -154,8 +156,10 @@ URDU_TTS_VOICE=ur-PK-UzmaNeural
 
 By default the app uses **Google Translate** (free). For a noticeably more
 natural Urdu dub, use an LLM. Easiest is the UI: expand
-**"OpenAI-compatible translation settings"**, paste a key, and pick
-*OpenAI-compatible* (or *Auto*). The desktop app
+**"OpenAI translation settings"** or **"Claude translation settings"**, paste a key,
+and pick *OpenAI* or *Claude* (or *Auto*). The log shows how many tokens each dub used.
+**LLM proofread** checks the Urdu against the original once more, for about twice the cost.
+The transcript matters as much: use the *Large v3 Turbo* speech model or better. The desktop app
 keeps it in Windows Credential Manager or the Mac Keychain; the web version keeps
 it in your browser.
 
@@ -165,7 +169,9 @@ Or set it as an environment variable before starting:
 export OPENAI_API_KEY="sk-…"
 # optionally point at any compatible endpoint:
 export OPENAI_BASE_URL="https://api.openai.com/v1"
-export OPENAI_MODEL="gpt-4o-mini"
+export OPENAI_MODEL="gpt-6.2-sol"
+# or use Claude:
+export ANTHROPIC_API_KEY="sk-ant-…"
 ./run.sh
 ```
 
@@ -186,14 +192,16 @@ All settings are environment variables (see `app/config.py` and `desktop/config.
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `WHISPER_MODEL` | `small` | `tiny` / `base` / `small` / `medium` / `large-v3` / `large-v3-turbo` |
+| `WHISPER_MODEL` | `large-v3-turbo` (web server: `small`) | `tiny` / `base` / `small` / `medium` / `large-v3` / `large-v3-turbo` |
 | `WHISPER_BACKEND` | `auto` | `auto` / `mlx` (Apple Silicon) / `faster-whisper` |
 | `MAX_HEIGHT` | `720` | Cap on downloaded resolution |
 | `MAX_DURATION_SECONDS` | `0` | Refuse videos longer than this (0 = unlimited) |
-| `TRANSLATION_BACKEND` | `auto` | `auto` / `openai` / `ollama` / `google` |
+| `TRANSLATION_BACKEND` | `auto` | `auto` / `openai` / `claude` / `ollama` / `google` |
 | `OPENAI_API_KEY` | — | Enables OpenAI translation |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
-| `OPENAI_MODEL` | `gpt-4o-mini` | OpenAI model name |
+| `OPENAI_MODEL` | `gpt-6.2-sol` | OpenAI model name |
+| `ANTHROPIC_API_KEY` | — | Enables Claude translation |
+| `ANTHROPIC_MODEL` | `claude-opus-5-6` | Claude model name |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
 | `OLLAMA_MODEL` | `qwen2.5:7b` | Ollama model name |
 | `URDU_TTS_VOICE` | `ur-PK-UzmaNeural` | Default voice |
@@ -213,7 +221,8 @@ urdu-dub/
 │   ├── media.py         # ffmpeg helpers
 │   ├── transcribe.py    # faster-whisper
 │   ├── cuda.py          # finds the NVIDIA card and its files (Windows)
-│   ├── translate.py     # OpenAI / Google translation
+│   ├── translate.py     # OpenAI / Claude / Google translation
+│   ├── llm.py           # requests to OpenAI-compatible services and Claude
 │   ├── tts.py           # edge-tts / gTTS
 │   ├── config.py        # environment configuration
 │   ├── jobs.py          # in-memory job + event manager

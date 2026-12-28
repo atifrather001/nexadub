@@ -1,40 +1,87 @@
 """Translation into Urdu.
 
-Two backends:
-  * ``openai``  — any OpenAI-compatible chat endpoint (best quality; needs a key).
+Backends:
+  * ``openai`` / ``claude`` — a language model (best quality; needs a key).
   * ``google``  — free Google Translate via the public ``gtx`` endpoint, batched
                   and throttled to stay within rate limits.
 """
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import json
+import logging
 import re
 import time
 from typing import Callable, List, Optional
 
 import httpx
 
-SYSTEM_PROMPT = (
-    "You are a professional dubbing translator. You will receive numbered spoken "
-    "segments from one continuous video transcript, in order. Translate every "
-    "segment into natural, conversational Urdu that a native Urdu speaker would "
-    "actually say in a voice-over.\n"
+from . import llm
+
+Progress = Optional[Callable[[float, str], None]]
+LLM_BACKENDS = ("openai", "claude")
+
+TRANSLATE_PROMPT = (
+    "You are a professional translator who dubs videos into Urdu. You get numbered "
+    "spoken segments from one video, in order. Translate every segment into natural, "
+    "conversational Urdu, the way an educated native speaker would say it aloud.\n"
     "Rules:\n"
-    "- Translate meaning and intent, not word for word; keep lines short and speakable.\n"
-    "- Use context from neighbouring segments to resolve ambiguous words.\n"
-    "- The transcript comes from speech recognition and may contain errors; translate "
-    "the likely intended meaning rather than nonsense.\n"
-    "- Transliterate proper names into Urdu script and keep them consistent.\n"
-    "- Preserve numbers, dates and terminology accurately.\n"
-    "- No commentary. Reply with exactly one line per segment as: <number>|<urdu text>."
+    "- Be accurate first: say what the speaker says, with the same meaning, tone and "
+    "attitude. Add nothing and leave nothing out.\n"
+    "- Then make it sound like Urdu, not like a word-for-word translation. Keep lines "
+    "about as long as the original, because they are spoken in the same time.\n"
+    "- Speakers often run one sentence across several segments. Read the neighbouring "
+    "segments first, so the Urdu lines also read as one sentence.\n"
+    "- The segments come from speech recognition and contain misheard words. When a word "
+    "makes no sense, work out from the sound and the context what was really said, and "
+    "translate that. Never translate the nonsense literally.\n"
+    "- Speakers may use a dialect, such as Egyptian Arabic. Translate what it means in "
+    "that dialect.\n"
+    "- Write names in Urdu script, spelled the same way every time. Keep religious and "
+    "technical terms in the form Urdu speakers use, and give well-known quotations, "
+    "including Quran and hadith, their accepted meaning.\n"
+    "- Keep numbers and dates exact.\n"
+    "- No commentary. Reply with exactly one line per segment: <number>|<Urdu text>"
 )
+
+REVIEW_PROMPT = (
+    "You are a senior editor of Urdu dubbing. For each numbered segment you get the "
+    "original words and a draft Urdu translation. Compare the two and return the final "
+    "Urdu.\n"
+    "- Correct every mistranslation, missing or added meaning, wrong name and wrong number.\n"
+    "- The original comes from speech recognition. If the draft translated a misheard "
+    "word literally, work out what was really said and fix it.\n"
+    "- Replace stiff or literal wording with what a native speaker would say aloud, and "
+    "keep lines short enough to speak in the same time.\n"
+    "- Leave lines that are already right as they are.\n"
+    "- No commentary. Reply with exactly one line per segment: <number>|<Urdu text>"
+)
+
+BRIEF_PROMPT = (
+    "You prepare notes for translators who dub a video into Urdu. They each see only a "
+    "part of it, so your notes keep them consistent. From the transcript, which comes "
+    "from speech recognition and contains misheard words, write at most 400 words:\n"
+    "1. What the video is about, who speaks, and the tone.\n"
+    "2. Names and recurring terms, each as: as transcribed => what it really is => Urdu "
+    "spelling.\n"
+    "3. Other words that were clearly misheard, each as: as transcribed => what was "
+    "probably said.\n"
+    "Only list what you are confident about. Write only the notes."
+)
+
+# Change this when the prompts change, so saved translations are made again.
+_PROMPT_VERSION = 2
 
 
 class ParseError(RuntimeError):
     """The LLM reply could not be mapped back to the input segments."""
 
-_OPENAI_BATCH = 40
+
+_BATCH = 40
+_CONTEXT = 12  # segments shown before and after a batch
+_PARALLEL = 4
+_BRIEF_MAX_CHARS = 300_000
 
 _GTX_URL = "https://translate.googleapis.com/translate_a/single"
 _GTX_HEADERS = {
@@ -49,147 +96,126 @@ _GTX_PAUSE = 0.25
 
 
 # --------------------------------------------------------------------------- #
-# OpenAI-compatible backend
+# Language model backends
 # --------------------------------------------------------------------------- #
 
-def _strip_fences(text: str) -> str:
-    text = text.strip()
-    if text.startswith("```"):
-        lines = text.splitlines()
-        if lines and lines[0].startswith("```"):
-            lines = lines[1:]
-        if lines and lines[-1].strip() == "```":
-            lines = lines[:-1]
-        text = "\n".join(lines).strip()
-    return text
-
-
 def _parse_llm(text: str, count: int) -> List[str]:
-    text = _strip_fences(text)
-
-    # 1) Strict JSON array.
-    try:
-        arr = json.loads(text)
-        if isinstance(arr, list) and len(arr) >= count:
-            return [str(x).strip() for x in arr[:count]]
-    except Exception:
-        pass
-
-    # 2) "index|text" or "index. text" lines.
+    """Match "<number>|<text>" lines to the segments. Every number has to be there:
+    a guess would put lines at the wrong time in the video."""
     mapping: dict[int, str] = {}
     for line in text.splitlines():
-        m = re.match(r"^\s*(\d+)\s*[|.\-:)]\s*(.+)$", line.strip())
+        m = re.match(r"^\s*(\d+)\s*[|.\-:)]\s*(.*)$", line)
         if m:
-            mapping[int(m.group(1))] = m.group(2).strip()
-    if len(mapping) >= count:
-        return [mapping[i] for i in range(1, count + 1)]
-
-    # 3) Plain lines, numbering stripped.
-    lines = [
-        re.sub(r"^\s*\d+\s*[|.\-:)]\s*", "", line).strip()
-        for line in text.splitlines()
-        if line.strip()
-    ]
-    if len(lines) >= count:
-        return lines[:count]
-
-    raise ParseError(
-        f"Translation output could not be parsed ({len(lines)} lines for {count} segments)."
-    )
+            mapping.setdefault(int(m.group(1)), m.group(2).strip())
+    missing = [i for i in range(1, count + 1) if i not in mapping]
+    if missing:
+        raise ParseError(f"The translation left out {len(missing)} of {count} segments.")
+    return [mapping[i] for i in range(1, count + 1)]
 
 
-def _glossary_block(cfg) -> str:
+def _about(cfg, title: str, language: str) -> str:
+    """What every request gets to know about the video."""
+    parts = []
+    if title:
+        parts.append(f"Video title: {title}")
+    if language and language != "unknown":
+        parts.append(f"Spoken language (ISO code): {language}")
     glossary = (getattr(cfg, "glossary", "") or "").strip()
-    if not glossary:
+    if glossary:
+        parts.append(
+            "Glossary. Always use these Urdu wordings (source term = Urdu wording):\n" + glossary
+        )
+    return "\n\n".join(parts)
+
+
+async def _brief(texts: List[str], about: str, cfg, backend: str, usage: llm.Usage) -> str:
+    """Notes about the whole video, or "" when one batch already shows all of it."""
+    transcript = "\n".join(texts)
+    if len(texts) <= _BATCH or len(transcript) > _BRIEF_MAX_CHARS:
         return ""
-    return "\n\nUse this glossary consistently (source term => Urdu spelling):\n" + glossary
+    try:
+        return await llm.complete(BRIEF_PROMPT, f"{about}\n\nTranscript:\n{transcript}", cfg, backend, usage)
+    except Exception:  # noqa: BLE001
+        # The notes only help. A real problem, such as a wrong key, shows up in the translation.
+        logging.exception("Could not prepare notes for the translation")
+        return ""
 
 
-PROOFREAD_PROMPT = (
-    "You are a meticulous Urdu dubbing editor. The lines below are a first-pass "
-    "Urdu translation of spoken segments from a video. Rewrite each line so that "
-    "it sounds like natural, idiomatic, speech-ready Urdu: fix grammar and word "
-    "choice, smooth out literal phrasing, and keep it concise enough to speak. "
-    "Keep the meaning, facts, names and numbers unchanged. Do not add commentary. "
-    "Reply with exactly one line per segment as: <number>|<urdu text>."
-)
-
-
-async def _openai_chunk(texts: List[str], cfg, system: Optional[str] = None) -> List[str]:
-    numbered = "\n".join(f"{i + 1}. {t}" for i, t in enumerate(texts))
-    payload = {
-        "model": cfg.openai_model,
-        "messages": [
-            {"role": "system", "content": system or (SYSTEM_PROMPT + _glossary_block(cfg))},
-            {"role": "user", "content": f"Translate these segments:\n{numbered}"},
-        ],
-        "temperature": 0.3,
-    }
-    headers = {
-        "Authorization": f"Bearer {cfg.openai_api_key}",
-        "Content-Type": "application/json",
-    }
-    url = cfg.openai_base_url.rstrip("/") + "/chat/completions"
-    async with httpx.AsyncClient(timeout=httpx.Timeout(300.0)) as client:
-        resp = await client.post(url, headers=headers, json=payload)
-        if resp.status_code != 200:
-            raise RuntimeError(f"Translation API returned {resp.status_code}: {resp.text[:500]}")
-        data = resp.json()
-    content = data["choices"][0]["message"]["content"]
-    return _parse_llm(content, len(texts))
-
-
-async def _openai_batched(
-    texts: List[str],
-    cfg,
-    system: Optional[str] = None,
-    progress: Optional[Callable[[float, str], None]] = None,
-    label: str = "translating",
+async def _in_batches(
+    texts: List[str], system: str, about: str, cfg, backend: str, usage: llm.Usage,
+    progress: Progress, label: str, drafts: Optional[List[str]] = None,
 ) -> List[str]:
-    out: List[str] = []
     total = len(texts)
+    done = 0
+    limit = asyncio.Semaphore(_PARALLEL)
 
-    async def do_chunk(chunk: List[str]) -> List[str]:
+    async def run(start: int, end: int) -> List[str]:
+        parts = [about] if about else []
+        before = texts[max(0, start - _CONTEXT):start]
+        after = texts[end:end + _CONTEXT]
+        if before:
+            parts.append("Said just before (context only, don't translate):\n" + "\n".join(before))
+        if after:
+            parts.append("Said just after (context only, don't translate):\n" + "\n".join(after))
+        if drafts is None:
+            lines = [f"{n}. {t}" for n, t in enumerate(texts[start:end], 1)]
+            parts.append("Translate these segments:\n" + "\n".join(lines))
+        else:
+            pairs = zip(texts[start:end], drafts[start:end])
+            lines = [f"{n}. Original: {t}\n   Draft: {d}" for n, (t, d) in enumerate(pairs, 1)]
+            parts.append("Review these segments:\n" + "\n".join(lines))
         try:
-            return await _openai_chunk(chunk, cfg, system)
-        except ParseError:
-            # The model merged/skipped lines: split and retry until it fits.
-            if len(chunk) <= 1:
-                raise
-            mid = len(chunk) // 2
-            return await do_chunk(chunk[:mid]) + await do_chunk(chunk[mid:])
+            async with limit:
+                reply = await llm.complete(system, "\n\n".join(parts), cfg, backend, usage)
+            return _parse_llm(reply, end - start)
+        except (ParseError, llm.ReplyTooLong):
+            # The model merged or skipped lines: split and retry until it fits.
+            if end - start <= 1:
+                # Better one silent or unreviewed line than no dub at all.
+                logging.warning("No usable reply for segment %d", start + 1)
+                return [drafts[start] if drafts else ""]
+            mid = (start + end) // 2
+            return await run(start, mid) + await run(mid, end)
 
-    for start in range(0, total, _OPENAI_BATCH):
-        chunk = texts[start : start + _OPENAI_BATCH]
-        out += await do_chunk(chunk)
+    async def batch(start: int) -> List[str]:
+        nonlocal done
+        end = min(start + _BATCH, total)
+        out = await run(start, end)
+        done += end - start
         if progress:
-            progress(min((start + len(chunk)) / total, 1.0), label)
-    return out
+            progress(done / total, label)
+        return out
+
+    tasks = [asyncio.create_task(batch(start)) for start in range(0, total, _BATCH)]
+    try:
+        results = await asyncio.gather(*tasks)
+    except BaseException:
+        # Stop the other batches too: they cost money.
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        raise
+    return [line for part in results for line in part]
 
 
-async def translate_openai(
-    texts: List[str], cfg, progress: Optional[Callable[[float, str], None]] = None
+async def translate_llm(
+    texts: List[str], cfg, backend: str, progress: Progress = None,
+    title: str = "", language: str = "", usage: Optional[llm.Usage] = None,
 ) -> List[str]:
-    return await _openai_batched(texts, cfg, None, progress, "translating")
-
-
-async def proofread_openai(
-    texts: List[str], cfg, progress: Optional[Callable[[float, str], None]] = None
-) -> List[str]:
-    return await _openai_batched(texts, cfg, PROOFREAD_PROMPT, progress, "proofreading")
-
-
-async def proofread(
-    texts: List[str], cfg, progress: Optional[Callable[[float, str], None]] = None
-) -> List[str]:
-    """Optional LLM proofread pass (no-op unless an OpenAI-compatible key is set)."""
-    if (
-        getattr(cfg, "llm_correct", False)
-        and cfg.resolved_backend() == "openai"
-        and cfg.openai_api_key
-    ):
-        return await proofread_openai(texts, cfg, progress)
-    return texts
+    """Translate with a language model, then check it against the original if asked to."""
+    usage = usage if usage is not None else llm.Usage()
+    texts = [" ".join(t.split()) for t in texts]
+    about = _about(cfg, title, language)
+    notes = await _brief(texts, about, cfg, backend, usage)
+    if notes:
+        about += "\n\nNotes about the whole video:\n" + notes
+    urdu = await _in_batches(texts, TRANSLATE_PROMPT, about, cfg, backend, usage, progress, "translating")
+    if getattr(cfg, "llm_correct", False):
+        urdu = await _in_batches(
+            texts, REVIEW_PROMPT, about, cfg, backend, usage, progress, "proofreading", drafts=urdu)
+    if not any(urdu):
+        raise RuntimeError("The translation came back empty. Try another model.")
+    return urdu
 
 
 # --------------------------------------------------------------------------- #
@@ -248,7 +274,7 @@ def _gtx_retry(fn, attempts: int = 5):
                     raise RuntimeError(
                         "Google Translate is rate-limiting this connection (HTTP 429). "
                         "Wait a few minutes and try again, or switch Translation to the "
-                        "OpenAI-compatible backend (better quality, no rate limit)."
+                        "OpenAI or Claude (better quality)."
                     ) from exc
                 raise
             if status == 429:
@@ -310,14 +336,18 @@ def translate_google(
     return results
 
 
-# --------------------------------------------------------------------------- #
-# Dispatcher
-# --------------------------------------------------------------------------- #
-
-async def translate(
-    texts: List[str], cfg, progress: Optional[Callable[[float, str], None]] = None
-) -> List[str]:
-    backend = cfg.resolved_backend()
-    if backend == "openai" and cfg.openai_api_key:
-        return await translate_openai(texts, cfg, progress)
-    return await asyncio.to_thread(translate_google, texts, progress)
+def settings_key(cfg, backend: str, title: str = "") -> str:
+    """Changes whenever a setting that affects the translation does, so that a saved
+    translation is only reused for the same settings."""
+    parts: list = [backend]
+    if backend == "openai":
+        parts += [cfg.openai_base_url.rstrip("/"), cfg.openai_model]
+    elif backend == "claude":
+        parts += [cfg.anthropic_model]
+    elif backend == "ollama":
+        parts += [cfg.ollama_base_url.rstrip("/"), cfg.ollama_model]
+    if backend in LLM_BACKENDS:
+        parts += [_PROMPT_VERSION, bool(cfg.llm_correct), title]
+    if backend != "google":
+        parts.append((cfg.glossary or "").strip())
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()

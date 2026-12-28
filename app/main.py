@@ -131,6 +131,8 @@ async def start_dub(request: Request) -> dict:
                 api_key=(data.get("openai_api_key") or "").strip() or None,
                 base_url=(data.get("openai_base_url") or "").strip() or None,
                 llm_model=(data.get("openai_model") or "").strip() or None,
+                anthropic_api_key=(data.get("anthropic_api_key") or "").strip() or None,
+                anthropic_model=(data.get("anthropic_model") or "").strip() or None,
                 mode=data.get("mode") or None,
                 subtitle_mode=data.get("subtitle_mode") or None,
                 glossary=data.get("glossary"),

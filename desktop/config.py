@@ -54,13 +54,13 @@ class DesktopConfig:
     transcribe_backend: str = field(
         default_factory=lambda: os.environ.get("WHISPER_BACKEND", "auto")
     )
-    whisper_model: str = field(default_factory=lambda: os.environ.get("WHISPER_MODEL", "small"))
+    whisper_model: str = field(default_factory=lambda: os.environ.get("WHISPER_MODEL", "large-v3-turbo"))
     whisper_device: str = field(default_factory=lambda: os.environ.get("WHISPER_DEVICE", "auto"))
     whisper_compute: str = field(default_factory=lambda: os.environ.get("WHISPER_COMPUTE", "int8"))
     source_language: str = field(default_factory=lambda: os.environ.get("SOURCE_LANGUAGE", ""))
 
     # --- translation -------------------------------------------------------
-    # "auto" -> Ollama if running, else OpenAI if key set, else Google
+    # "auto" -> OpenAI or Claude if there is a key, else Ollama if running, else Google
     translation_backend: str = field(
         default_factory=lambda: os.environ.get("TRANSLATION_BACKEND", "auto")
     )
@@ -68,7 +68,9 @@ class DesktopConfig:
     openai_base_url: str = field(
         default_factory=lambda: os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")
     )
-    openai_model: str = field(default_factory=lambda: os.environ.get("OPENAI_MODEL", "gpt-4o-mini"))
+    openai_model: str = field(default_factory=lambda: os.environ.get("OPENAI_MODEL", "gpt-6.2-sol"))
+    anthropic_api_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
+    anthropic_model: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-6"))
     ollama_base_url: str = field(
         default_factory=lambda: os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
     )
@@ -93,21 +95,18 @@ class DesktopConfig:
 
     def resolved_backend(self) -> str:
         if self.translation_backend == "auto":
-            # Check Ollama first (local, free), then OpenAI key, then Google
-            try:
-                import httpx
-
-                r = httpx.get(f"{self.ollama_base_url.rstrip('/')}/api/tags", timeout=2.0)
-                if r.status_code == 200:
-                    return "ollama"
-            except Exception:
-                pass
             if self.openai_api_key:
                 return "openai"
-            return "google"
-        if self.translation_backend == "openai" and not self.openai_api_key:
+            if self.anthropic_api_key:
+                return "claude"
+        if self.translation_backend == "auto" or self.missing_key():
             return "ollama" if _ollama_available(self.ollama_base_url) else "google"
         return self.translation_backend
+
+    def missing_key(self) -> bool:
+        """True when the chosen translation needs an API key that isn't there."""
+        key = {"openai": self.openai_api_key, "claude": self.anthropic_api_key}
+        return not key.get(self.translation_backend, "not needed")
 
     def resolved_whisper_backend(self) -> str:
         if self.whisper_backend == "auto":

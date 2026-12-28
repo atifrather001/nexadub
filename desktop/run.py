@@ -135,9 +135,16 @@ def smoke_test(speech: str | None) -> None:
     from desktop import keystore
 
     os.environ["NEXADUB_KEY_SERVICE"] = "NexaDub smoke test"
-    if (keystore.save("dummy"), keystore.load(), keystore.delete(), keystore.load()) != (
-            "", ("dummy", ""), "", ("", "")):
-        raise RuntimeError("The password store doesn't work")
+    for name in ("openai", "claude"):
+        if (keystore.save(name, name), keystore.load(name), keystore.delete(name), keystore.load(name)) != (
+                "", (name, ""), "", ("", "")):
+            raise RuntimeError("The password store doesn't work")
+
+    # Everything the Claude translation loads, up to the point of sending a request.
+    import anthropic
+
+    anthropic.AsyncAnthropic(api_key="dummy").beta.messages.stream(
+        model="claude-opus-5-6", max_tokens=1, messages=[{"role": "user", "content": "."}])
 
     base_url = start_server(find_free_port())
     for page in ("/", "/static/app.js", "/static/assets/logo.png", "/static/licenses.txt", "/api/app/info"):

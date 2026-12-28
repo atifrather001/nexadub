@@ -27,7 +27,9 @@ services:
       # compose file to make the OpenAI translation default for everyone.
       OPENAI_API_KEY: "${OPENAI_API_KEY:-}"
       OPENAI_BASE_URL: "${OPENAI_BASE_URL:-https://api.openai.com/v1}"
-      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-4o-mini}"
+      OPENAI_MODEL: "${OPENAI_MODEL:-gpt-6.2-sol}"
+      ANTHROPIC_API_KEY: "${ANTHROPIC_API_KEY:-}"
+      ANTHROPIC_MODEL: "${ANTHROPIC_MODEL:-claude-opus-5-6}"
     volumes:
       - ./data/output:/app/output   # dubs, history, caches (persistent)
       - ./data/models:/models       # Whisper model cache (persistent)

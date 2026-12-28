@@ -104,15 +104,15 @@ class DesktopAPI:
 
     # The saved key only travels over this bridge, never over the local web
     # server, which other programs on the computer could call.
-    def save_key(self, key: str) -> dict:
-        return {"error": keystore.save(key), "store": keystore.STORE_NAME}
+    def save_key(self, key: str, provider: str = "openai") -> dict:
+        return {"error": keystore.save(key, provider), "store": keystore.STORE_NAME}
 
-    def load_key(self) -> dict:
-        key, error = keystore.load()
+    def load_key(self, provider: str = "openai") -> dict:
+        key, error = keystore.load(provider)
         return {"key": key, "error": error}
 
-    def delete_key(self) -> dict:
-        return {"error": keystore.delete()}
+    def delete_key(self, provider: str = "openai") -> dict:
+        return {"error": keystore.delete(provider)}
 
     def open_link(self, kind: str) -> None:
         """Open one of the app's own links in the browser, or the output folder."""

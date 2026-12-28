@@ -380,7 +380,7 @@ details.advanced .hint { text-align: left; margin: 0 0 12px; }
 .signin-status:empty { display: none; }
 details.advanced .signin-status.failed { color: #ffb3b8; }
 .key-status:empty { display: none; }
-#remove_key { margin-bottom: 12px; }
+#openai_remove_key, #claude_remove_key { margin-bottom: 12px; }
 
 /* Footer */
 .foot-copyright {

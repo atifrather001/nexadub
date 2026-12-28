@@ -57,10 +57,10 @@
               <select id="model">
                 <option value="tiny">Tiny (fastest)</option>
                 <option value="base">Base</option>
-                <option value="small" selected>Small (recommended)</option>
+                <option value="small" selected>Small (often mishears)</option>
                 <option value="medium">Medium</option>
-                <option value="large-v3">Large v3 (best)</option>
-                <option value="large-v3-turbo">Large v3 Turbo (faster)</option>
+                <option value="large-v3">Large v3 (most accurate, slowest)</option>
+                <option value="large-v3-turbo">Large v3 Turbo (recommended)</option>
               </select>
             </label>
           </div>
@@ -69,8 +69,9 @@
             <label class="field">
               <span class="field-label">Translation</span>
               <select id="backend">
-                <option value="auto" selected>Auto (Ollama → OpenAI → Google)</option>
-                <option value="openai">OpenAI-compatible (best quality)</option>
+                <option value="auto" selected>Auto (OpenAI → Claude → Ollama → Google)</option>
+                <option value="openai">OpenAI (best quality, needs a key)</option>
+                <option value="claude">Claude (best quality, needs a key)</option>
                 <option value="ollama">Ollama (local, free)</option>
                 <option value="google">Google (free)</option>
               </select>
@@ -97,25 +98,51 @@
           </div>
 
           <details class="advanced">
-            <summary>OpenAI-compatible translation settings</summary>
+            <summary>OpenAI translation settings</summary>
             <label class="field">
               <span class="field-label">API key</span>
-              <input type="password" id="openai_api_key" placeholder="sk-…" autocomplete="off" />
+              <input type="password" id="openai_api_key" autocomplete="off" />
             </label>
             <div class="row">
+              <label class="field">
+                <span class="field-label">Model</span>
+                <input type="text" id="openai_model" list="openai_models" placeholder="gpt-6.2-sol" />
+                <datalist id="openai_models">
+                  <option value="gpt-6.3-astra">Strongest, about 4 times the price</option>
+                  <option value="gpt-6.2-sol">Recommended</option>
+                  <option value="gpt-6-luna">Cheapest</option>
+                </datalist>
+              </label>
               <label class="field">
                 <span class="field-label">Base URL</span>
                 <input type="text" id="openai_base_url" placeholder="https://api.openai.com/v1" />
               </label>
-              <label class="field">
-                <span class="field-label">Model</span>
-                <input type="text" id="openai_model" placeholder="gpt-4o-mini" />
-              </label>
             </div>
-            <label class="check"><input type="checkbox" id="remember_key" checked /> Remember this key on this computer</label>
-            <p id="key_status" class="hint key-status" role="status"></p>
-            <button type="button" id="remove_key" class="cta secondary small hidden">Remove saved key</button>
-            <p class="hint">Used when Translation is “OpenAI-compatible” or “Auto”, and sent only to the address in Base URL. For a local model (e.g. Ollama) use base URL http://localhost:11434/v1, any key, and your model name.</p>
+            <label class="check"><input type="checkbox" id="openai_remember" checked /> Remember this key on this computer</label>
+            <p id="openai_key_status" class="hint key-status" role="status"></p>
+            <button type="button" id="openai_remove_key" class="cta secondary small hidden">Remove saved key</button>
+            <p class="hint">The key is sent only to the address in Base URL. Other services that work like OpenAI can be used too: for a local model (e.g. Ollama) use base URL http://localhost:11434/v1, any key, and your model name.</p>
+          </details>
+
+          <details class="advanced">
+            <summary>Claude translation settings</summary>
+            <label class="field">
+              <span class="field-label">API key</span>
+              <input type="password" id="claude_api_key" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span class="field-label">Model</span>
+              <input type="text" id="anthropic_model" list="claude_models" placeholder="claude-opus-5-6" />
+              <datalist id="claude_models">
+                <option value="claude-opus-5-6">Recommended</option>
+                <option value="claude-sonnet-5-6">Half the price</option>
+                <option value="claude-haiku-5-5">Cheapest</option>
+              </datalist>
+            </label>
+            <label class="check"><input type="checkbox" id="claude_remember" checked /> Remember this key on this computer</label>
+            <p id="claude_key_status" class="hint key-status" role="status"></p>
+            <button type="button" id="claude_remove_key" class="cta secondary small hidden">Remove saved key</button>
+            <p class="hint">Get a key at platform.claude.com. It is billed by use, separately from a claude.ai plan, and sent only to Claude.</p>
           </details>
 
           <details class="advanced">
@@ -141,7 +168,7 @@
             </div>
             <div class="checks">
               <label class="check"><input type="checkbox" id="tts_speedup" checked /> TTS speedup — fit long clips to their timeline slot</label>
-              <label class="check"><input type="checkbox" id="llm_correct" /> LLM proofread — extra pass to polish the Urdu (OpenAI backend)</label>
+              <label class="check"><input type="checkbox" id="llm_correct" /> LLM proofread — checks the Urdu against the original a second time (OpenAI and Claude, about twice the cost)</label>
               <label class="check"><input type="checkbox" id="use_mlx" checked /> Use MLX Whisper on Apple Silicon (Mac Studio)</label>
             </div>
             <label class="field">
@@ -211,7 +238,7 @@
           </div>
 
           <button type="submit" id="submit" class="cta">Start dubbing</button>
-          <p class="hint">First run downloads the Whisper model — this can take a few minutes.</p>
+          <p class="hint">The first dub with a speech model downloads it: 1.6 GB for Large v3 Turbo, 0.5 GB for Small.</p>
         </form>
       </section>
 
@@ -341,17 +368,18 @@
           <select id="setting_whisper_model">
             <option value="tiny">Tiny (fastest)</option>
             <option value="base">Base</option>
-            <option value="small" selected>Small (recommended)</option>
+            <option value="small" selected>Small (often mishears)</option>
             <option value="medium">Medium</option>
-            <option value="large-v3">Large v3</option>
-            <option value="large-v3-turbo">Large v3 Turbo</option>
+            <option value="large-v3">Large v3 (most accurate, slowest)</option>
+            <option value="large-v3-turbo">Large v3 Turbo (recommended)</option>
           </select>
         </label>
         <label class="field">
           <span class="field-label">Default translation backend</span>
           <select id="setting_translation_backend">
-            <option value="auto">Auto (Ollama → OpenAI → Google)</option>
-            <option value="openai">OpenAI-compatible</option>
+            <option value="auto">Auto (OpenAI → Claude → Ollama → Google)</option>
+            <option value="openai">OpenAI (needs a key)</option>
+            <option value="claude">Claude (needs a key)</option>
             <option value="ollama">Ollama (local)</option>
             <option value="google">Google (free)</option>
           </select>

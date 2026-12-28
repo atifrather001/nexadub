@@ -30,7 +30,9 @@ def transcript_path(output_dir: Path, audio_key: str) -> Path:
     return cache_root(output_dir) / f"{audio_key}.json"
 
 
-def load_transcript(output_dir: Path, audio_key: str, model: str) -> Optional[dict]:
+def load_transcript(
+    output_dir: Path, audio_key: str, model: str, source_language: str = ""
+) -> Optional[dict]:
     path = transcript_path(output_dir, audio_key)
     if not path.exists():
         return None
@@ -39,6 +41,9 @@ def load_transcript(output_dir: Path, audio_key: str, model: str) -> Optional[di
     except Exception:
         return None
     if data.get("model") != model or not data.get("segments"):
+        return None
+    # The language the user chose, not the detected one: choosing it changes the transcript.
+    if data.get("source_language", "") != (source_language or ""):
         return None
     return data
 
@@ -49,16 +54,16 @@ def save_transcript(
     model: str,
     info: dict,
     segments: list,
-    translation_backend: Optional[str] = None,
-    llm_correct: bool = False,
+    source_language: str = "",
+    translation_key: Optional[str] = None,
 ) -> Path:
     path = transcript_path(output_dir, audio_key)
     payload = {
         "model": model,
         "language": info.get("language"),
         "duration": info.get("duration"),
-        "translation_backend": translation_backend,
-        "llm_correct": llm_correct,
+        "source_language": source_language or "",
+        "translation_key": translation_key,
         "segments": segments,
     }
     tmp = path.with_suffix(".json.tmp")

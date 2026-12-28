@@ -83,7 +83,9 @@ docker compose down                 # stop
 | `MAX_DURATION_SECONDS` | `0` | e.g. `1800` to refuse videos > 30 min |
 | `OPENAI_API_KEY` | — | optional; enables the LLM translator |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | any OpenAI-compatible endpoint |
-| `OPENAI_MODEL` | `gpt-4o-mini` | e.g. `gpt-4o`, or a local Ollama model |
+| `OPENAI_MODEL` | `gpt-6.2-sol` | or a local Ollama model |
+| `ANTHROPIC_API_KEY` | — | optional; enables Claude |
+| `ANTHROPIC_MODEL` | `claude-opus-5-6` | Claude model name |
 | `TZ` | — | your timezone (log timestamps) |
 | `AUTH_USER` | — | HTTP Basic Auth username (set with password to enable login) |
 | `AUTH_PASSWORD` | — | HTTP Basic Auth password |
@@ -98,7 +100,7 @@ You can also change the model per job in the UI's **Speech model** dropdown.
 
 ### LLM translation
 
-Either paste a key in the UI's *OpenAI-compatible translation settings*
+Either paste a key in the UI's *OpenAI translation settings*
 (goes only browser → your local server, not stored), or put `OPENAI_API_KEY`
 in the compose `environment:` and restart.
 
