@@ -167,46 +167,64 @@ function formatSize(bytes) {
   return mb >= 1 ? `${mb.toFixed(1)} MB` : `${Math.round(bytes / 1024)} KB`;
 }
 
+function historyRow(job, showSource) {
+  const row = document.createElement("div");
+  row.className = "history-row";
+
+  const meta = document.createElement("div");
+  meta.className = "history-meta";
+  const titleEl = document.createElement("div");
+  titleEl.className = "history-title";
+  titleEl.textContent = job.title || "Dubbed video";
+  const subEl = document.createElement("div");
+  subEl.className = "muted";
+  const when = job.created_at ? new Date(job.created_at * 1000).toLocaleString() : "";
+  subEl.textContent = [formatSize(job.size), when, job.available ? "" : "file moved or deleted"].filter(Boolean).join(" · ");
+  meta.append(titleEl, subEl);
+  if (showSource && job.source) {
+    const sourceEl = document.createElement("div");
+    sourceEl.className = "muted";
+    sourceEl.textContent = job.source;
+    meta.append(sourceEl);
+  }
+  row.append(meta);
+
+  if (job.available) {
+    const link = document.createElement("a");
+    link.className = "cta small";
+    link.href = `/api/download/${job.job_id}`;
+    link.setAttribute("download", `dubbed_${job.job_id}.mp4`);
+    link.textContent = "⬇ Download";
+    row.append(link);
+  }
+  return row;
+}
+
+const clearHistory = document.getElementById("clear_history");
+
+function showHistory(jobs) {
+  const recent = jobs.filter((job) => job.available && !job.cleared);
+  const list = document.getElementById("history");
+  list.replaceChildren(...recent.map((job) => historyRow(job, false)));
+  if (!recent.length) list.innerHTML = `<p class="muted">${jobs.length ? "The list is empty." : "No completed dubs yet."}</p>`;
+  clearHistory.classList.toggle("hidden", !recent.length);
+  document.getElementById("history_all").replaceChildren(...jobs.map((job) => historyRow(job, true)));
+  document.getElementById("history_count").textContent = jobs.length;
+  document.getElementById("history_log").classList.toggle("hidden", !jobs.length);
+}
+
 async function loadHistory() {
-  const historyEl = document.getElementById("history");
-  if (!historyEl) return;
   try {
-    const resp = await fetch("/api/jobs");
-    const data = await resp.json();
-    const jobs = data.jobs || [];
-    if (!jobs.length) {
-      historyEl.innerHTML = '<p class="muted">No completed dubs yet.</p>';
-      return;
-    }
-    historyEl.innerHTML = "";
-    for (const job of jobs) {
-      const row = document.createElement("div");
-      row.className = "history-row";
-
-      const meta = document.createElement("div");
-      meta.className = "history-meta";
-      const titleEl = document.createElement("div");
-      titleEl.className = "history-title";
-      titleEl.textContent = job.title || "Dubbed video";
-      const subEl = document.createElement("div");
-      subEl.className = "muted";
-      const when = job.created_at ? new Date(job.created_at * 1000).toLocaleString() : "";
-      subEl.textContent = `${formatSize(job.size)}${when ? " · " + when : ""}`;
-      meta.append(titleEl, subEl);
-
-      const link = document.createElement("a");
-      link.className = "cta small";
-      link.href = `/api/download/${job.job_id}`;
-      link.setAttribute("download", `dubbed_${job.job_id}.mp4`);
-      link.textContent = "⬇ Download";
-
-      row.append(meta, link);
-      historyEl.appendChild(row);
-    }
+    showHistory((await fetch("/api/jobs").then((r) => r.json())).jobs || []);
   } catch (err) {
     /* history is optional */
   }
 }
+
+clearHistory.addEventListener("click", async () => {
+  const resp = await fetch("/api/jobs/clear", { method: "POST" }).catch(() => null);
+  if (resp && resp.ok) showHistory((await resp.json()).jobs);
+});
 
 function setStage(stage, status) {
   const li = stages.querySelector(`li[data-stage="${stage}"]`);

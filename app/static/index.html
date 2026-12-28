@@ -284,10 +284,17 @@
       </section>
 
       <section class="card history-card">
-        <h2 class="section-title">Recent dubs</h2>
+        <div class="history-head">
+          <h2 class="section-title">Recent dubs</h2>
+          <button type="button" id="clear_history" class="cta secondary small hidden" title="Your video files are kept">Clear list</button>
+        </div>
         <div id="history" class="history">
           <p class="muted">No completed dubs yet.</p>
         </div>
+        <details class="history-log hidden" id="history_log">
+          <summary>History: everything you dubbed (<span id="history_count">0</span>)</summary>
+          <div id="history_all"></div>
+        </details>
       </section>
     </main>
 

@@ -11,7 +11,6 @@ import json
 import os
 import re
 import sys
-import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -22,6 +21,7 @@ from desktop import config as desktop_config
 from desktop import fileio, models
 from desktop.version import APP_NAME, APP_VERSION, COPYRIGHT, REPO_URL, TAGLINE
 from app import cache, download as downloader, media, subtitles, tts
+from app.history import History
 from app.jobs import JobManager
 from app.pipeline import DubbingPipeline
 
@@ -79,39 +79,8 @@ dcfg.models_dir.mkdir(parents=True, exist_ok=True)
 if STATIC.exists():
     app.mount("/static", StaticFiles(directory=str(STATIC)), name="static")
 
-HISTORY_FILE = dcfg.output_dir / "history.json"
+history = History(dcfg.output_dir / "history.json")
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
-
-
-def _load_history() -> list:
-    try:
-        data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
-
-
-def _save_history(entries: list) -> None:
-    tmp = HISTORY_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(HISTORY_FILE)
-
-
-def _record_history(job_id: str, title: str, source: str, out_path: Path, mode: str = "dub") -> None:
-    entries = [e for e in _load_history() if e.get("job_id") != job_id]
-    entries.insert(
-        0,
-        {
-            "job_id": job_id,
-            "title": title or f"dubbed-{job_id}",
-            "source": source,
-            "output": str(out_path),
-            "mode": mode,
-            "size": out_path.stat().st_size if out_path.exists() else 0,
-            "created_at": time.time(),
-        },
-    )
-    _save_history(entries[:50])
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -181,23 +150,15 @@ def signin_browser(browser: str) -> dict:
 
 
 @app.get("/api/jobs")
-async def list_jobs() -> dict:
-    rows = []
-    for entry in _load_history():
-        out = Path(entry.get("output", ""))
-        if not out.exists():
-            continue
-        rows.append(
-            {
-                "job_id": entry.get("job_id"),
-                "title": entry.get("title") or "Dubbed video",
-                "mode": entry.get("mode") or "dub",
-                "source": entry.get("source", ""),
-                "size": out.stat().st_size,
-                "created_at": entry.get("created_at"),
-            }
-        )
-    return {"jobs": rows}
+def list_jobs() -> dict:
+    return {"jobs": history.rows()}
+
+
+@app.post("/api/jobs/clear")
+def clear_jobs() -> dict:
+    """Empty the list of finished dubs. The log and the video files stay."""
+    history.clear()
+    return {"jobs": history.rows()}
 
 
 @app.get("/api/job/{job_id}")
@@ -425,7 +386,7 @@ async def start_dub(request: Request) -> dict:
             title = title if (local_file and title) else (result_title or title or "video")
             job.result = str(out_path)
             job.title = title
-            _record_history(job.id, title, local_file or url or "", out_path, result.get("mode") or "dub")
+            history.record(job.id, title, local_file or url or "", out_path, result.get("mode") or "dub")
             job.emit(
                 "done",
                 message=(

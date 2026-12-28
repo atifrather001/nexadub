@@ -7,7 +7,6 @@ import json
 import os
 import re
 import secrets
-import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, Request
@@ -15,6 +14,7 @@ from fastapi.responses import FileResponse, HTMLResponse, Response, StreamingRes
 from fastapi.staticfiles import StaticFiles
 
 from .config import Config
+from .history import History
 from .jobs import JobManager
 from .pipeline import DubbingPipeline
 from . import tts as tts_module
@@ -29,7 +29,7 @@ manager = JobManager()
 cfg = Config()
 cfg.output_dir.mkdir(parents=True, exist_ok=True)
 
-HISTORY_FILE = cfg.output_dir / "history.json"
+history = History(cfg.output_dir / "history.json")
 _JOB_ID_RE = re.compile(r"^[0-9a-f]{12}$")
 
 AUTH_USER = os.environ.get("AUTH_USER", "")
@@ -60,37 +60,6 @@ async def _basic_auth(request: Request, call_next):
             headers={"WWW-Authenticate": 'Basic realm="NexaDub"'},
         )
     return await call_next(request)
-
-
-def _load_history() -> list:
-    try:
-        data = json.loads(HISTORY_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except Exception:
-        return []
-
-
-def _save_history(entries: list) -> None:
-    tmp = HISTORY_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(entries, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(HISTORY_FILE)
-
-
-def _record_history(job_id: str, title: str, url: str, out_path: Path, mode: str = "dub") -> None:
-    entries = [e for e in _load_history() if e.get("job_id") != job_id]
-    entries.insert(
-        0,
-        {
-            "job_id": job_id,
-            "title": title or f"dubbed-{job_id}",
-            "url": url,
-            "output": str(out_path),
-            "mode": mode,
-            "size": out_path.stat().st_size if out_path.exists() else 0,
-            "created_at": time.time(),
-        },
-    )
-    _save_history(entries[:50])
 
 
 @app.get("/", response_class=HTMLResponse)
@@ -146,7 +115,7 @@ async def start_dub(request: Request) -> dict:
             title = result.get("title") or "video"
             job.result = str(out_path)
             job.title = title
-            _record_history(job.id, title, url, out_path, result.get("mode") or "dub")
+            history.record(job.id, title, url, out_path, result.get("mode") or "dub")
             job.emit(
                 "done",
                 message=("Subtitles ready" if result.get("mode") == "subtitles" else "Dubbing complete"),
@@ -206,22 +175,15 @@ async def stream(job_id: str, request: Request) -> StreamingResponse:
 
 
 @app.get("/api/jobs")
-async def list_jobs() -> dict:
-    rows = []
-    for entry in _load_history():
-        out = Path(entry.get("output", ""))
-        if not out.exists():
-            continue
-        rows.append(
-            {
-                "job_id": entry.get("job_id"),
-                "title": entry.get("title") or "Dubbed video",
-                "mode": entry.get("mode") or "dub",
-                "size": out.stat().st_size,
-                "created_at": entry.get("created_at"),
-            }
-        )
-    return {"jobs": rows}
+def list_jobs() -> dict:
+    return {"jobs": history.rows()}
+
+
+@app.post("/api/jobs/clear")
+def clear_jobs() -> dict:
+    """Empty the list of finished dubs. The log and the video files stay."""
+    history.clear()
+    return {"jobs": history.rows()}
 
 
 @app.get("/api/download/{job_id}")

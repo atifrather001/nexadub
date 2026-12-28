@@ -197,7 +197,12 @@ video {
 
 .foot { text-align: center; color: var(--muted); font-size: 13px; margin-top: 30px; }
 
-.history-card .section-title { margin: 0 0 8px; font-size: 18px; }
+.history-card .section-title { margin: 0; font-size: 18px; }
+.history-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.history-log { margin-top: 12px; }
+.history-log summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+#history_all { max-height: 360px; overflow-y: auto; padding-right: 8px; }
+#history_all .muted { overflow-wrap: anywhere; }
 .history-row {
   display: flex;
   align-items: center;
