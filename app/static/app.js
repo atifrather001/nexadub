@@ -49,6 +49,7 @@ try {
   const cb = localStorage.getItem("nexaDub.cookies_browser");
   if (cf) document.getElementById("cookies_file").value = cf;
   if (cb) document.getElementById("cookies_browser").value = cb;
+  document.getElementById("firefox_profile").value = localStorage.getItem("nexaDub.firefox_profile") || "";
 } catch (err) {
   /* localStorage may be unavailable */
 }
@@ -59,16 +60,22 @@ async function checkSignin() {
   const status = document.getElementById("signin_status");
   const browser = select.value;
   const name = browser && select.selectedOptions[0].textContent;
+  const profile = document.getElementById("firefox_profile").value.trim();
   const { found } = browser
-    ? await fetch(`/api/signin/${browser}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
+    ? await fetch(`/api/signin/${browser}?profile=${encodeURIComponent(profile)}`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))
     : {};
   if (select.value !== browser) return;
+  const field = document.getElementById("firefox_profile_field");
+  field.classList.toggle("hidden", browser !== "firefox" || (!profile && found !== false));
   status.classList.toggle("failed", found === false);
   status.textContent = found === false
-    ? `${name} wasn't found on this computer. Install it, open it and sign in to YouTube, or choose Off.`
+    ? profile
+      ? "There is no Firefox sign-in data in this folder."
+      : `${name}'s data wasn't found. If ${name} is installed, type about:profiles in its address bar, copy the Root Directory of the profile in use, and paste it below.`
     : found ? `${name} was found. Make sure it is signed in to YouTube.` : "";
 }
 document.getElementById("cookies_browser").addEventListener("change", checkSignin);
+document.getElementById("firefox_profile").addEventListener("change", checkSignin);
 checkSignin();
 
 // --- OpenAI key ---
@@ -322,11 +329,13 @@ form.addEventListener("submit", async (e) => {
     proxy: document.getElementById("proxy").value.trim(),
     cookies_file: document.getElementById("cookies_file").value.trim(),
     cookies_browser: document.getElementById("cookies_browser").value,
+    firefox_profile: document.getElementById("firefox_profile").value.trim(),
   };
 
   try {
     localStorage.setItem("nexaDub.cookies_file", document.getElementById("cookies_file").value.trim());
     localStorage.setItem("nexaDub.cookies_browser", document.getElementById("cookies_browser").value);
+    localStorage.setItem("nexaDub.firefox_profile", document.getElementById("firefox_profile").value.trim());
   } catch (err) {
     /* ignore */
   }

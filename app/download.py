@@ -7,11 +7,14 @@ from __future__ import annotations
 
 import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Callable, Optional, Tuple
 
 import yt_dlp
 from yt_dlp import cookies
+
+from app import firefox
 
 
 class DownloadError(Exception):
@@ -27,17 +30,24 @@ class DownloadError(Exception):
         self.detail = detail
 
 
-def browser_found(browser: str) -> Optional[bool]:
+def browser_found(browser: str, profile: str = "") -> Optional[bool]:
     """Whether Firefox has a profile here. None for browsers this can't tell.
 
     Only looks for the file; it isn't opened.
     """
-    if browser != "firefox":
-        return None
+    return firefox.find(profile) is not None if browser == "firefox" else None
+
+
+def _use_firefox(opts: dict, chosen: str, folder: Path) -> None:
+    """Point yt-dlp at a copy of the cookies of the Firefox profile in use."""
     try:
-        return any(True for _ in cookies._firefox_cookie_dbs(cookies._firefox_browser_dirs()))
-    except Exception:  # noqa: BLE001 - yt-dlp internals, only used for a hint
-        return None
+        profile = firefox.find(chosen)
+        if profile is None:
+            raise FileNotFoundError(firefox.looked(chosen))
+        firefox.copy_cookies(profile, folder)
+    except Exception as exc:  # noqa: BLE001 - explain() tells them apart
+        raise cookies.CookieLoadError(str(exc)) from exc
+    opts["cookiesfrombrowser"] = ("firefox", str(folder))
 
 
 def _signed_in(jar) -> Optional[bool]:
@@ -78,8 +88,8 @@ def explain(
                 "or use a cookies.txt file.")
         if any(isinstance(e, FileNotFoundError) for e in chain):
             return signin(
-                f"NexaDub can't find {browser} on this computer. Install {browser}, open it and sign in to YouTube, "
-                "then try again. Or set the YouTube sign-in to Off, or use a cookies.txt file.")
+                f"NexaDub can't find {browser}'s sign-in data. If {browser} is installed, type about:profiles in its "
+                "address bar, copy the Root Directory of the profile in use, and paste it under YouTube sign-in.")
         return signin(
             f"NexaDub found {browser} but couldn't read its sign-in data. The log shows the reason. "
             "You can use a cookies.txt file instead.")
@@ -91,8 +101,8 @@ def explain(
             return signin(
                 f"Your {source} was read, but it isn't signed in to YouTube. Sign in to YouTube there, then try again."
                 if cookies_file else
-                f"{browser} was found, but it isn't signed in to YouTube. Open {browser}, sign in to YouTube, "
-                "then try again.")
+                f"{browser} was found, but it isn't signed in to YouTube. Open {browser}, sign in to YouTube in a "
+                "normal window, not a private one, then try again.")
         if bot and source:
             return signin(
                 f"YouTube didn't accept the sign-in from your {source}. It may have expired. Sign in to YouTube "
@@ -121,12 +131,15 @@ def download_video(
     proxy: Optional[str] = None,
     cookies_file: Optional[str] = None,
     cookies_browser: Optional[str] = None,
+    firefox_profile: str = "",
 ) -> Tuple[Path, str]:
     """Download a video (and merge its audio) into ``out_dir``.
 
     ``cookies_file`` is a Netscape cookies.txt path; ``cookies_browser`` is a
     browser name (chrome, safari, firefox, ...) to read cookies from. Either
     keeps YouTube's "sign in to confirm you're not a bot" check happy.
+
+    ``firefox_profile`` is the profile folder, for when it can't be found.
 
     Returns ``(path, title)``.
     """
@@ -187,10 +200,14 @@ def download_video(
 
     jar = None
     try:
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            if cookies_file or cookies_browser:
-                jar = ydl.cookiejar  # loads them, so a problem there is reported first
-            info = ydl.extract_info(url, download=True)
+        # Firefox's cookies are read from a copy, which is deleted right after the download.
+        with tempfile.TemporaryDirectory(prefix="nexadub") as tmp:
+            if cookies_browser == "firefox":
+                _use_firefox(opts, firefox_profile, Path(tmp))
+            with yt_dlp.YoutubeDL(opts) as ydl:
+                if cookies_file or cookies_browser:
+                    jar = ydl.cookiejar  # loads them, so a problem there is reported first
+                info = ydl.extract_info(url, download=True)
     except Exception as exc:  # noqa: BLE001 - cookie errors come in many types
         raise explain(exc, cookies_file, cookies_browser, _signed_in(jar)) from exc
 

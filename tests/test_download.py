@@ -7,9 +7,8 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import yt_dlp
-from yt_dlp import cookies
 
-from app import download
+from app import download, firefox
 
 BOT = ("ERROR: [youtube] C5DzwA4-GvI: Sign in to confirm you’re not a bot. This helps protect our community. "
        "Use --cookies-from-browser or --cookies for the authentication.")
@@ -19,6 +18,7 @@ class DownloadErrorTest(unittest.TestCase):
     def fail_with(self, error, **cookies):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(yt_dlp.YoutubeDL, "__init__", side_effect=error), \
+                mock.patch.object(download, "_use_firefox"), \
                 self.assertRaises(download.DownloadError) as caught:
             download.download_video("https://youtu.be/x", Path(tmp), 720, 0, **cookies)
         return caught.exception
@@ -35,9 +35,8 @@ class DownloadErrorTest(unittest.TestCase):
     def with_firefox(self, make_profile):
         """Run the real yt-dlp against a made-up Firefox folder. No network."""
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "Profiles"
-            make_profile(root)
-            with mock.patch.object(cookies, "_firefox_browser_dirs", lambda: iter([str(root)])), \
+            make_profile(Path(tmp) / "Profiles")
+            with mock.patch.object(firefox, "_homes", return_value=[Path(tmp)]), \
                     mock.patch.object(yt_dlp.YoutubeDL, "extract_info", side_effect=yt_dlp.utils.DownloadError(BOT)), \
                     self.assertRaises(download.DownloadError) as caught:
                 found = download.browser_found("firefox")
@@ -60,8 +59,8 @@ class DownloadErrorTest(unittest.TestCase):
     def test_firefox_missing(self):
         found, message, detail = self.with_firefox(lambda root: None)
         self.assertFalse(found)
-        self.assertIn("can't find Firefox", message)
-        self.assertIn("could not find firefox cookies", detail)
+        self.assertIn("can't find Firefox's", message)
+        self.assertIn("0 profiles", detail)
 
     def test_firefox_not_signed_in(self):
         found, message, _ = self.with_firefox(self.profile("PREF"))
@@ -79,7 +78,7 @@ class DownloadErrorTest(unittest.TestCase):
         _, message, detail = self.with_firefox(damaged)
         self.assertIn("couldn't read", message)
         self.assertIn("not a database", detail)
-        with mock.patch.object(cookies.shutil, "copy", side_effect=PermissionError(13, "Permission denied", "x")):
+        with mock.patch.object(firefox.shutil, "copyfile", side_effect=PermissionError(13, "Permission denied", "x")):
             self.assertIn("Close Firefox", self.with_firefox(self.profile())[1])
 
     def test_video_that_needs_an_account(self):

@@ -40,6 +40,7 @@ class DubbingPipeline:
         local_video: str | None = None,
         cookies_file: str | None = None,
         cookies_browser: str | None = None,
+        firefox_profile: str = "",
     ) -> dict:
         cfg = replace(
             self.cfg,
@@ -85,6 +86,7 @@ class DubbingPipeline:
                 cfg.proxy or None,
                 cookies_file=cfg.cookies_file or None,
                 cookies_browser=cfg.cookies_browser or None,
+                firefox_profile=firefox_profile,
             )
             self.emit("stage", stage="download", status="done", message="Downloaded")
 

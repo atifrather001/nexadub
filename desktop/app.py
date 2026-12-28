@@ -175,9 +175,9 @@ async def system_info() -> dict:
 
 
 @app.get("/api/signin/{browser}")
-def signin_browser(browser: str) -> dict:
+def signin_browser(browser: str, profile: str = "") -> dict:
     """Whether a browser's sign-in data is on this computer. Nothing in it is read."""
-    return {"found": downloader.browser_found(browser)}
+    return {"found": downloader.browser_found(browser, profile)}
 
 
 @app.get("/api/jobs")
@@ -415,6 +415,7 @@ async def start_dub(request: Request) -> dict:
                 local_video=str(video_path) if local_file else None,
                 cookies_file=cfg.cookies_file or None,
                 cookies_browser=cfg.cookies_browser or None,
+                firefox_profile=(data.get("firefox_profile") or "").strip(),
             )
             out_path = Path(result["output"])
             result_title = result.get("title")
