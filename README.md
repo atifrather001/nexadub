@@ -1,9 +1,14 @@
 # 🎙️ NexaDub
 
-Dub YouTube videos — or anything on the **1000+ sites supported by [yt-dlp]** —
-into **Urdu**, automatically. Paste a link (or select a local file in the desktop app),
-and the app downloads the video, transcribes the speech, translates it into Urdu,
-generates natural Urdu speech, and merges it back onto the video.
+NexaDub is a free AI video dubbing app that turns YouTube videos and your own video files into **Urdu**.
+Paste a link, or pick a file in the desktop app. NexaDub transcribes the speech with Whisper, translates it into
+Urdu, speaks it with an Urdu text-to-speech voice, and puts the new voice-over back on the video. It can also make
+Urdu or bilingual subtitles without dubbing.
+
+**[Download NexaDub for Mac (Apple silicon) or Windows 11](https://github.com/atifrather001/nexadub/releases/latest)**,
+or run it as a web app with Docker.
+
+Links work for YouTube and the other sites [yt-dlp] supports.
 
 ![pipeline](https://img.shields.io/badge/pipeline-download%20%E2%86%92%20transcribe%20%E2%86%92%20translate%20%E2%86%92%20TTS%20%E2%86%92%20mux-4f8cff)
 
