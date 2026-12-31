@@ -70,6 +70,61 @@ async function checkSignin() {
 document.getElementById("cookies_browser").addEventListener("change", checkSignin);
 checkSignin();
 
+// --- Economical translation services ---
+// The default models and addresses are the ones in app/services.py.
+const SERVICES = {
+  deepseek: {
+    name: "DeepSeek", key: "sk-…", url: "https://api.deepseek.com",
+    models: { "deepseek-flash": "Recommended", "deepseek-v4-pro": "Stronger, about 4 times the price" },
+    hint: "Get a key at platform.deepseek.com. Half price outside its peak hours, which are 01:00–04:00 and 06:00–10:00 UTC, Monday to Friday.",
+  },
+  qwen: {
+    name: "Qwen", key: "sk-…", url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+    models: { "qwen3.8-flash": "Recommended", "qwen4-max": "Strongest, about 10 times the price" },
+    hint: "Get a key in Alibaba Cloud Model Studio, with Singapore as the region. A key from another region needs that region's Base URL.",
+  },
+  gemini: {
+    name: "Gemini", key: "Your Google AI Studio key", url: "https://generativelanguage.googleapis.com/v1beta/openai",
+    models: { "gemini-3.5-flash-lite": "Recommended", "gemini-helium": "Stronger, 3 to 5 times the price" },
+    hint: "Get a key at aistudio.google.com. It has a free tier with limits, where Google may use what you send to improve its products.",
+  },
+  openrouter: {
+    name: "OpenRouter", key: "sk-or-…", url: "https://openrouter.ai/api/v1",
+    models: {
+      "deepseek/deepseek-v4.1-flash-1214": "Recommended",
+      "qwen/qwen3.8-flash": "Low cost",
+      "anthropic/claude-haiku-5.5": "Low cost",
+      "openai/gpt-6-luna": "Low cost",
+      "google/gemini-3.5-flash-lite": "Low cost",
+      "qwen/qwen4-max": "Stronger, about 8 times the price",
+      "anthropic/claude-opus-5.6": "Strongest, about 30 times the price",
+    },
+    hint: "Get a key at openrouter.ai. One key works for models from many makers; the names are listed at openrouter.ai/models.",
+  },
+};
+for (const [id, service] of Object.entries(SERVICES)) {
+  const block = document.getElementById("service_settings").content.cloneNode(true);
+  for (const el of block.querySelectorAll("[data-id]")) el.id = `${id}_${el.dataset.id}`;
+  block.querySelector("details").dataset.service = id;
+  block.querySelector("summary").textContent = `${service.name} translation settings`;
+  block.querySelector(".service-hint").textContent = `${service.hint} The key is sent only to the address in Base URL.`;
+  const model = block.getElementById(`${id}_model`);
+  model.setAttribute("list", `${id}_models`);
+  model.placeholder = Object.keys(service.models)[0];
+  block.getElementById(`${id}_models`).append(...Object.entries(service.models).map(([value, label]) => new Option(label, value)));
+  block.getElementById(`${id}_base_url`).placeholder = service.url;
+  document.getElementById("more_services").append(block);
+}
+
+// Only the settings of the chosen translation; Auto can use any of them.
+function showServiceSettings() {
+  const backend = document.getElementById("backend").value;
+  for (const el of document.querySelectorAll("[data-service]")) {
+    el.classList.toggle("hidden", ![el.dataset.service, "auto"].includes(backend));
+  }
+}
+document.getElementById("backend").addEventListener("change", showServiceSettings);
+
 // --- API keys ---
 // Desktop: kept in Windows Credential Manager or the Mac Keychain, and read only
 // when a dub needs it. localStorage[saved] holds the store's name, never the key.
@@ -152,9 +207,14 @@ function apiKey(provider, name, hint, plain, saved) {
 }
 const openaiKey = apiKey("openai", "OpenAI", "sk-…", "urduDub.openaiKey", "nexaDub.keySavedIn");
 const claudeKey = apiKey("claude", "Claude", "sk-ant-…", "nexaDub.claudeKey", "nexaDub.claudeKeySavedIn");
+const serviceKeys = {};
+for (const [id, { name, key }] of Object.entries(SERVICES)) {
+  serviceKeys[id] = apiKey(id, name, key, `nexaDub.${id}Key`, `nexaDub.${id}KeySavedIn`);
+}
 
 // Remember the chosen models between launches.
-const REMEMBERED = ["openai_model", "openai_base_url", "anthropic_model"];
+const REMEMBERED = ["openai_model", "openai_base_url", "anthropic_model",
+  ...Object.keys(SERVICES).flatMap((id) => [`${id}_model`, `${id}_base_url`])];
 for (const id of REMEMBERED) {
   const el = document.getElementById(id);
   el.value = localStorage.getItem(`nexaDub.${id}`) || "";
@@ -347,6 +407,7 @@ form.addEventListener("submit", async (e) => {
     openai_model: document.getElementById("openai_model").value.trim(),
     anthropic_api_key: "",
     anthropic_model: document.getElementById("anthropic_model").value.trim(),
+    services: {},
     transcribe_backend: document.getElementById("use_mlx").checked ? "mlx" : "faster-whisper",
     ollama_base_url: document.getElementById("ollama_base_url").value.trim(),
     ollama_model: document.getElementById("ollama_model").value.trim(),
@@ -370,6 +431,13 @@ form.addEventListener("submit", async (e) => {
   try {
     payload.openai_api_key = await openaiKey.get(payload.backend);
     payload.anthropic_api_key = await claudeKey.get(payload.backend);
+    for (const id of Object.keys(SERVICES)) {
+      payload.services[id] = {
+        key: await serviceKeys[id].get(payload.backend),
+        base_url: document.getElementById(`${id}_base_url`).value.trim(),
+        model: document.getElementById(`${id}_model`).value.trim(),
+      };
+    }
     const resp = await fetch("/api/dub", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -576,6 +644,7 @@ function setField(id, value) {
 
 function applySettings(settings) {
   for (const [name, formId] of Object.entries(SETTING_FIELDS)) setField(formId, settings[name]);
+  showServiceSettings();
 }
 applySettings(readSettings());
 

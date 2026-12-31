@@ -23,7 +23,7 @@ Links work for YouTube and the other sites [yt-dlp] supports.
 | Download | [yt-dlp] | YouTube + 1000+ platforms |
 | Extract audio | ffmpeg | 16 kHz mono WAV |
 | Transcribe | [faster-whisper] / [mlx-whisper] | Local & offline, with timestamps |
-| Translate | OpenAI-compatible API **or** Ollama **or** Google | OpenAI gives noticeably better Urdu |
+| Translate | OpenAI, Claude, DeepSeek, Qwen, Gemini, OpenRouter, Ollama **or** Google | A language model gives noticeably better Urdu than Google |
 | Speech | [edge-tts] | Free Microsoft neural Urdu voices |
 | Merge | ffmpeg | Replaces the audio track, keeps video |
 
@@ -40,7 +40,7 @@ feature study only — code here is our own):
 - **Subtitle embed**: none / **soft** (toggle-able track) / **hard** (burned in via
   libass + bundled Noto Nastaliq Urdu) / **bilingual** soft or hard
 - **Always-generated SRTs**: Urdu, bilingual and source subtitle downloads
-- **LLM proofread** pass (OpenAI backend) + **Glossary** for names/terms
+- **LLM proofread** pass (services with a key) + **Glossary** for names/terms
 - **TTS speedup** (fit long clips to their timeline slot) and a new
   timeline-accurate assembly that works for any number of segments
 - **▶ Listen** voice preview, more Whisper models (`large-v3-turbo`), download proxy
@@ -92,7 +92,7 @@ adds Mac Studio–specific features:
 |---|---|---|
 | Local file input (file picker dialog) | ✅ | ❌ URL only |
 | MLX Whisper (Apple Silicon GPU) | ✅ | ❌ CPU only |
-| Ollama local LLM translation (free, offline) | ✅ | ❌ OpenAI / Google only |
+| Ollama local LLM translation (free, offline) | ✅ | ❌ |
 | No auth required | ✅ | Basic Auth optional |
 | Data stored in `~/Library/Application Support/NexaDub` | ✅ | `./data` |
 | Batch / folder processing | ❌ (one file per job) | ❌ (one URL per job) |
@@ -140,13 +140,14 @@ WHISPER_BACKEND=mlx          # mlx (Apple Silicon) / faster-whisper / auto
 WHISPER_MODEL=large-v3-turbo # small / medium / large-v3 / large-v3-turbo
 
 # Translation
-TRANSLATION_BACKEND=auto     # auto (OpenAI → Claude → Ollama → Google) / openai / claude / ollama / google
+TRANSLATION_BACKEND=auto     # auto (first with a key → Ollama → Google) / openai / claude / deepseek / qwen / gemini / openrouter / ollama / google
 OLLAMA_BASE_URL=http://localhost:11434
 OLLAMA_MODEL=qwen2.5:7b
 OPENAI_API_KEY=sk-…          # optional, for OpenAI backend
 OPENAI_MODEL=gpt-6.2-sol
 ANTHROPIC_API_KEY=sk-ant-…   # optional, for Claude
 ANTHROPIC_MODEL=claude-opus-5-6
+DEEPSEEK_API_KEY=sk-…        # optional; also QWEN_, GEMINI_ and OPENROUTER_API_KEY
 
 # Auth (optional HTTP Basic Auth)
 AUTH_USER=atif
@@ -160,9 +161,8 @@ URDU_TTS_VOICE=ur-PK-UzmaNeural
 ## Optional: better translation
 
 By default the app uses **Google Translate** (free). For a noticeably more
-natural Urdu dub, use an LLM. Easiest is the UI: expand
-**"OpenAI translation settings"** or **"Claude translation settings"**, paste a key,
-and pick *OpenAI* or *Claude* (or *Auto*). The log shows how many tokens each dub used.
+natural Urdu dub, use an LLM. Easiest is the UI: choose a service under *Translation*,
+open its settings below, and paste a key. The log shows how many tokens each dub used.
 **LLM proofread** checks the Urdu against the original once more, for about twice the cost.
 The transcript matters as much: use the *Large v3 Turbo* speech model or better. The desktop app
 keeps it in Windows Credential Manager or the Mac Keychain; the web version keeps
@@ -181,6 +181,21 @@ export ANTHROPIC_API_KEY="sk-ant-…"
 ```
 
 You can also pick the backend per-job in the UI.
+
+Prices of the lower-cost models, in US dollars per million tokens, from each service's own
+price list on 2026-12-31. They change, so check before a big job:
+
+| Service | Model | Input | Output |
+|---------|-------|-------|--------|
+| Claude | `claude-haiku-5-5` | 0.10 | 0.50 |
+| OpenAI | `gpt-6-luna` | 0.10 | 0.50 |
+| DeepSeek | `deepseek-flash` (off-peak; double at peak) | 0.15 | 0.60 |
+| Qwen | `qwen3.8-flash` (Singapore) | 0.15 | 0.47 |
+| Gemini | `gemini-3.5-flash-lite` (also a limited free tier) | 0.30 | 2.50 |
+| *For comparison* | `gpt-6.2-sol` | 2.00 | 10.00 |
+| *For comparison* | `claude-opus-5-6` | 4.00 | 20.00 |
+
+OpenRouter gives access to models from all of these makers with one key.
 
 ## Urdu voices
 
@@ -201,12 +216,14 @@ All settings are environment variables (see `app/config.py` and `desktop/config.
 | `WHISPER_BACKEND` | `auto` | `auto` / `mlx` (Apple Silicon) / `faster-whisper` |
 | `MAX_HEIGHT` | `720` | Cap on downloaded resolution |
 | `MAX_DURATION_SECONDS` | `0` | Refuse videos longer than this (0 = unlimited) |
-| `TRANSLATION_BACKEND` | `auto` | `auto` / `openai` / `claude` / `ollama` / `google` |
+| `TRANSLATION_BACKEND` | `auto` | `auto` / `openai` / `claude` / `deepseek` / `qwen` / `gemini` / `openrouter` / `ollama` / `google` |
 | `OPENAI_API_KEY` | — | Enables OpenAI translation |
 | `OPENAI_BASE_URL` | `https://api.openai.com/v1` | OpenAI-compatible endpoint |
 | `OPENAI_MODEL` | `gpt-6.2-sol` | OpenAI model name |
 | `ANTHROPIC_API_KEY` | — | Enables Claude translation |
 | `ANTHROPIC_MODEL` | `claude-opus-5-6` | Claude model name |
+| `DEEPSEEK_API_KEY`, `QWEN_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | — | Enable that service |
+| `DEEPSEEK_MODEL` and so on, `DEEPSEEK_BASE_URL` and so on | see `app/services.py` | Another model or address for that service |
 | `OLLAMA_BASE_URL` | `http://localhost:11434` | Ollama server URL |
 | `OLLAMA_MODEL` | `qwen2.5:7b` | Ollama model name |
 | `URDU_TTS_VOICE` | `ur-PK-UzmaNeural` | Default voice |

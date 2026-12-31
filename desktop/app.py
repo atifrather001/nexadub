@@ -20,7 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from desktop import config as desktop_config
 from desktop import fileio, models
 from desktop.version import APP_NAME, APP_VERSION, COPYRIGHT, REPO_URL, TAGLINE
-from app import cache, download as downloader, media, subtitles, tts
+from app import cache, download as downloader, media, services, subtitles, tts
 from app.history import History
 from app.jobs import JobManager
 from app.pipeline import DubbingPipeline
@@ -338,6 +338,7 @@ async def start_dub(request: Request) -> dict:
                     "openai_model": (data.get("openai_model") or "").strip() or dcfg.openai_model,
                     "anthropic_api_key": (data.get("anthropic_api_key") or "").strip() or dcfg.anthropic_api_key,
                     "anthropic_model": (data.get("anthropic_model") or "").strip() or dcfg.anthropic_model,
+                    "services": services.merge(dcfg.services, data.get("services")),
                     "mode": data.get("mode") or dcfg.mode,
                     "subtitle_mode": data.get("subtitle_mode") or dcfg.subtitle_mode,
                     "glossary": data.get("glossary") or dcfg.glossary,
@@ -368,6 +369,7 @@ async def start_dub(request: Request) -> dict:
                 llm_model=cfg.openai_model,
                 anthropic_api_key=cfg.anthropic_api_key or None,
                 anthropic_model=cfg.anthropic_model,
+                services=cfg.services,
                 mode=cfg.mode,
                 subtitle_mode=cfg.subtitle_mode,
                 glossary=cfg.glossary,

@@ -6,7 +6,7 @@ import shutil
 from dataclasses import replace
 from pathlib import Path
 
-from . import cache, download, llm, media, subtitles, transcribe, translate, tts
+from . import cache, download, llm, media, services as keyed, subtitles, transcribe, translate, tts
 from .config import Config
 
 
@@ -38,6 +38,7 @@ class DubbingPipeline:
         llm_model: str | None = None,
         anthropic_api_key: str | None = None,
         anthropic_model: str | None = None,
+        services: dict | None = None,
         mode: str | None = None,
         subtitle_mode: str | None = None,
         glossary: str | None = None,
@@ -64,6 +65,7 @@ class DubbingPipeline:
             openai_model=llm_model or self.cfg.openai_model,
             anthropic_api_key=anthropic_api_key or self.cfg.anthropic_api_key,
             anthropic_model=anthropic_model or self.cfg.anthropic_model,
+            services=services or self.cfg.services,
             mode=(mode or self.cfg.mode),
             subtitle_mode=(subtitle_mode or self.cfg.subtitle_mode),
             glossary=(glossary if glossary is not None else self.cfg.glossary),
@@ -177,10 +179,10 @@ class DubbingPipeline:
         resolved_backend = await asyncio.to_thread(cfg.resolved_backend)
         uses_llm = resolved_backend in translate.LLM_BACKENDS
         if cfg.missing_key():
-            name = "Claude" if cfg.translation_backend == "claude" else "OpenAI"
-            self.emit("info", message=f"There is no {name} API key, so {resolved_backend.title()} translates instead.")
+            name = keyed.display_name(cfg.translation_backend)
+            self.emit("info", message=f"There is no {name} API key, so {keyed.display_name(resolved_backend)} translates instead.")
         if cfg.llm_correct and not uses_llm:
-            self.emit("info", message="LLM proofread needs OpenAI or Claude — skipped.")
+            self.emit("info", message="LLM proofread needs a translation service with an API key — skipped.")
 
         settings = translate.settings_key(cfg, resolved_backend, title)
         cached_translation = (
@@ -196,6 +198,7 @@ class DubbingPipeline:
             translator = {
                 "openai": cfg.openai_model, "claude": cfg.anthropic_model,
                 "ollama": f"Ollama {cfg.ollama_model}", "google": "Google (free)",
+                **{b: f"{s.name} ({s.model})" for b, s in cfg.services.items()},
             }[resolved_backend]
             self.emit("stage", stage="translate", status="active", message="Translating to Urdu…")
             self.emit("info", message=f"Translating with {translator}")

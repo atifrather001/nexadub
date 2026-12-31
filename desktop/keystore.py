@@ -1,15 +1,17 @@
-"""The OpenAI and Claude API keys, kept in Windows Credential Manager or the Mac Keychain."""
+"""The API keys for translation, kept in Windows Credential Manager or the Mac Keychain."""
 from __future__ import annotations
 
 import logging
 import os
 import sys
 
+from app.services import SERVICES
 from desktop.version import APP_NAME
 
 STORE_NAME = {"darwin": "Mac Keychain", "win32": "Windows Credential Manager"}.get(sys.platform, "")
 # "openai" keeps the name 2.1.3 gave it, so saved keys are still found.
-_ACCOUNTS = {"openai": "OpenAI API key", "claude": "Claude API key"}
+_ACCOUNTS = {"openai": "OpenAI API key", "claude": "Claude API key",
+             **{name: f"{service.name} API key" for name, service in SERVICES.items()}}
 
 
 def _service() -> str:

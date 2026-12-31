@@ -86,6 +86,8 @@ docker compose down                 # stop
 | `OPENAI_MODEL` | `gpt-6.2-sol` | or a local Ollama model |
 | `ANTHROPIC_API_KEY` | — | optional; enables Claude |
 | `ANTHROPIC_MODEL` | `claude-opus-5-6` | Claude model name |
+| `DEEPSEEK_API_KEY`, `QWEN_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY` | — | Enable that service |
+| `DEEPSEEK_MODEL` and so on, `DEEPSEEK_BASE_URL` and so on | see `app/services.py` | Another model or address for that service |
 | `TZ` | — | your timezone (log timestamps) |
 | `AUTH_USER` | — | HTTP Basic Auth username (set with password to enable login) |
 | `AUTH_PASSWORD` | — | HTTP Basic Auth password |
