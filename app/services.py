@@ -20,7 +20,7 @@ SERVICES = {
     # Singapore. A key only works in the region it was made in.
     "qwen": Service("Qwen", "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "qwen3.8-flash"),
     "gemini": Service("Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "gemini-3.5-flash-lite"),
-    "openrouter": Service("OpenRouter", "https://openrouter.ai/api/v1", "deepseek/deepseek-v4.1-flash-1214"),
+    "openrouter": Service("OpenRouter", "https://openrouter.ai/api/v1", "openai/gpt-6.2-sol"),
 }
 KEYED_BACKENDS = ("openai", "claude", *SERVICES)
 
