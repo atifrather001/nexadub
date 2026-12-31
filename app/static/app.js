@@ -80,7 +80,7 @@ const SERVICES = {
   },
   qwen: {
     name: "Qwen", key: "sk-…", url: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-    models: { "qwen3.8-flash": "Recommended", "qwen4-max": "Strongest, about 10 times the price" },
+    models: { "qwen3.8-flash": "Low cost, but slow and weak in Urdu", "qwen4-max": "Better Urdu, but slow and costly" },
     hint: "Get a key in Alibaba Cloud Model Studio, with Singapore as the region. A key from another region needs that region's Base URL.",
   },
   gemini: {
@@ -91,13 +91,13 @@ const SERVICES = {
   openrouter: {
     name: "OpenRouter", key: "sk-or-…", url: "https://openrouter.ai/api/v1",
     models: {
-      "deepseek/deepseek-v4.1-flash-1214": "Recommended",
-      "qwen/qwen3.8-flash": "Low cost",
+      "openai/gpt-6.2-sol": "Recommended",
+      "deepseek/deepseek-v4.1-flash-1214": "Low cost",
       "anthropic/claude-haiku-5.5": "Low cost",
       "openai/gpt-6-luna": "Low cost",
       "google/gemini-3.5-flash-lite": "Low cost",
-      "qwen/qwen4-max": "Stronger, about 8 times the price",
-      "anthropic/claude-opus-5.6": "Strongest, about 30 times the price",
+      "qwen/qwen4-max": "Good but slow, can cost more than Claude Opus",
+      "anthropic/claude-opus-5.6": "As good as the recommended one, about 4 times the cost",
     },
     hint: "Get a key at openrouter.ai. One key works for models from many makers; the names are listed at openrouter.ai/models.",
   },
