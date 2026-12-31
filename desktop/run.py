@@ -135,7 +135,7 @@ def smoke_test(speech: str | None) -> None:
     from desktop import keystore
 
     os.environ["NEXADUB_KEY_SERVICE"] = "NexaDub smoke test"
-    for name in ("openai", "claude"):
+    for name in keystore._ACCOUNTS:
         if (keystore.save(name, name), keystore.load(name), keystore.delete(name), keystore.load(name)) != (
                 "", (name, ""), "", ("", "")):
             raise RuntimeError("The password store doesn't work")

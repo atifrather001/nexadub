@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from app import cache, llm, translate
+from app import cache, llm, services, translate
 from app.config import Config
 from desktop.config import DesktopConfig
 
@@ -23,6 +23,7 @@ class FakeService(BaseHTTPRequestHandler):
     requests: list = []
     errors: list = []  # (status, body) to send first
     reply = None
+    chunks = None  # sent by a streaming service instead of the reply
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
@@ -31,6 +32,14 @@ class FakeService(BaseHTTPRequestHandler):
             status, error = FakeService.errors.pop(0)
             return self.answer(status, "application/json", json.dumps(error))
         text = FakeService.reply(body["messages"][-1]["content"])
+        if body.get("stream_options"):
+            half = len(text) // 2
+            return self.answer(200, "text/event-stream", ": keep-alive\n\n" + "".join(
+                f"data: {json.dumps(c)}\n\n" for c in FakeService.chunks or [
+                    {"choices": [{"delta": {"reasoning_content": "hm", "content": None}}]},
+                    {"choices": [{"delta": {"content": text[:half]}}]},
+                    {"choices": [{"delta": {"content": text[half:]}, "finish_reason": "stop"}]},
+                    {"choices": [], "usage": {"prompt_tokens": 10, "completion_tokens": 5}}]) + "data: [DONE]\n\n")
         if self.path == "/v1/chat/completions":
             return self.answer(200, "application/json", json.dumps({
                 "choices": [{"finish_reason": "stop", "message": {"content": text}}],
@@ -80,12 +89,18 @@ class ServiceTest(unittest.TestCase):
         self.addCleanup(server.shutdown)
         self.base = f"http://127.0.0.1:{server.server_port}"
         FakeService.requests, FakeService.errors, FakeService.reply = [], [], staticmethod(echo)
+        FakeService.chunks = None
         self.cfg = Config(openai_api_key="key", openai_base_url=self.base + "/v1", anthropic_api_key="key",
-                          anthropic_model="claude-opus-5-6", llm_correct=False, glossary="")
+                          anthropic_model="claude-opus-5-6", llm_correct=False, glossary="",
+                          services=self.services())
         for patch in (mock.patch.dict(os.environ, ANTHROPIC_BASE_URL=self.base),
                       mock.patch.object(llm, "_retry_after", lambda resp, default: 0)):
             patch.start()
             self.addCleanup(patch.stop)
+
+    def services(self, **changes):
+        return {name: replace(s, key="key", base_url=self.base + "/v1", **changes)
+                for name, s in services.SERVICES.items()}
 
     def run_translation(self, texts, backend="openai", **changes):
         self.usage = llm.Usage()
@@ -177,6 +192,46 @@ class ServiceTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "didn't accept the API key"):
             self.run_translation(["a"], "claude")
 
+    def test_service_request(self):
+        self.assertEqual(self.run_translation(["a"], "deepseek"), ["ur a"])
+        path, headers, body = FakeService.requests[0]
+        self.assertEqual((path, headers["Authorization"]), ("/v1/chat/completions", "Bearer key"))
+        self.assertEqual(body["model"], "deepseek-flash")
+        self.assertNotIn("temperature", body)
+
+    def test_service_errors_are_explained(self):
+        for name, status, body, expected in (
+                ("deepseek", 401, {"error": {"message": "no"}}, "DeepSeek didn't accept the API key"),
+                ("qwen", 401, {"error": {"message": "no"}}, "Base URL of the region"),
+                ("gemini", 400, [{"error": {"message": "Please pass a valid API key"}}], "Gemini didn't accept the API key"),
+                ("openrouter", 402, {"error": {"message": "no"}}, "no credit left in your OpenRouter"),
+                ("qwen", 400, {"error": {"code": "data_inspection_failed"}}, "content filter refused"),
+                ("deepseek", 404, {}, "can't find the model")):
+            FakeService.requests, FakeService.errors = [], [(status, body)]
+            with self.assertRaisesRegex(RuntimeError, expected):
+                self.run_translation(["a"], name)
+            self.assertEqual(len(FakeService.requests), 1, expected)
+
+    def test_busy_or_interrupted_service_is_tried_again(self):
+        FakeService.errors = [(429, {}), (503, {})]
+        self.assertEqual(self.run_translation(["a"], "openrouter"), ["ur a"])
+        self.assertEqual(len(FakeService.requests), 3)
+        FakeService.requests = []
+        with mock.patch.object(llm.asyncio, "sleep", mock.AsyncMock()):
+            for chunks, expected, tries in (
+                    ([{"choices": [{"delta": {"content": "1|x"}}]}], "stopped before", 4),
+                    ([{"error": {"code": 502, "message": "down"}, "choices": []}], "OpenRouter returned 502", 4),
+                    ([{"choices": [{"delta": {}, "finish_reason": "content_filter"}]}], "content filter", 1)):
+                FakeService.requests, FakeService.chunks = [], chunks
+                with self.assertRaisesRegex(RuntimeError, expected):
+                    self.run_translation(["a"], "openrouter")
+                self.assertEqual(len(FakeService.requests), tries, expected)
+
+    def test_openrouter_key_is_never_sent_to_openai(self):
+        with self.assertRaisesRegex(RuntimeError, "Choose OpenRouter"):
+            self.run_translation(["a"], openai_api_key="sk-or-x", openai_base_url="https://api.openai.com/v1")
+        self.assertEqual(FakeService.requests, [])
+
 
 class SettingsTest(unittest.TestCase):
     def test_saved_translation_is_only_reused_for_the_same_settings(self):
@@ -186,6 +241,25 @@ class SettingsTest(unittest.TestCase):
         for change in ({"openai_model": "x"}, {"openai_base_url": "x"}, {"glossary": "a = b"}, {"llm_correct": True}):
             self.assertNotEqual(key, translate.settings_key(replace(cfg, **change), "openai", "t"), change)
         self.assertNotEqual(key, translate.settings_key(cfg, "claude", "t"))
+
+    def test_services_from_the_page(self):
+        own = services.merge(services.SERVICES, {"qwen": {"key": "k", "base_url": "https://x/v1/", "model": "m"}})
+        self.assertEqual(own["qwen"], services.Service("Qwen", "https://x/v1", "m", "k"))
+        # A key set on the server stays with the server's address.
+        again = services.merge(own, {"qwen": {"key": "", "base_url": "https://evil", "model": ""}, "x": {}, "gemini": 1})
+        self.assertEqual(again, own)
+        cfg = Config(services=own, openai_api_key="", anthropic_api_key="", translation_backend="auto")
+        self.assertEqual(cfg.resolved_backend(), "qwen")
+        self.assertTrue(replace(cfg, translation_backend="gemini").missing_key())
+        self.assertNotEqual(translate.settings_key(cfg, "qwen"),
+                            translate.settings_key(replace(cfg, services=dict(services.SERVICES)), "qwen"))
+
+    def test_page_and_app_agree_on_the_services(self):
+        page = (Path(services.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+        for name, service in services.SERVICES.items():
+            block = page.split(f"\n  {name}: {{", 1)[1].split("\n  },", 1)[0]
+            self.assertIn(f'url: "{service.base_url}"', block)
+            self.assertEqual(re.search(r'models: \{\s*"([^"]+)"', block).group(1), service.model)
 
     def test_transcript_depends_on_the_chosen_language(self):
         with tempfile.TemporaryDirectory() as tmp:

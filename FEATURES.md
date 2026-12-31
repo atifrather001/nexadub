@@ -16,7 +16,7 @@ app. This file records what was ported in v2 and what was left out.
 | **Workflow modes** — full video translation vs. "tiqu" (subtitle-only) | `Full dubbing` and `Subtitles only` workflows |
 | **Subtitle embed modes** — none / hard / soft / bilingual hard / bilingual soft | all 5 (`subtitle_mode`) |
 | **Bilingual subtitles** (Urdu + source) | yes, plus separate Urdu / source / bilingual SRT downloads |
-| **LLM proofread / correction** ("LLM Correction") | `llm_correct` — extra OpenAI or Claude pass that checks the Urdu against the original |
+| **LLM proofread / correction** ("LLM Correction") | `llm_correct` — extra language model pass that checks the Urdu against the original |
 | **Glossary** (terminology) | `glossary` text box, injected into the LLM translation prompt |
 | **TTS Speedup** (shorten clips that spill past the timeline slot) | `tts_speedup` — silence trimmed, then per-clip `atempo` fit without overlaps |
 | **Timeline-accurate assembly** (was concatenation for long videos) | new numpy timeline assembler for any segment count |
@@ -35,7 +35,7 @@ app. This file records what was ported in v2 and what was left out.
 | Hard / soft subtitles | ✅ | ✅ (libass burn via PyAV; mov_text soft track) |
 | Language coverage | 100+ languages | Urdu target (source via Whisper auto-detect) |
 | ASR channels | 20+ (local + cloud) | faster-whisper local only (tiny → large-v3 / large-v3-turbo) |
-| Translation channels | 20+ (LLM + MT) | OpenAI-compatible LLM + free Google gtx |
+| Translation channels | 20+ (LLM + MT) | OpenAI, Claude, DeepSeek, Qwen, Gemini, OpenRouter, Ollama + free Google gtx |
 | TTS channels | 30+ incl. voice cloning | Edge-TTS (4 Urdu voices) + gTTS |
 | Multi-speaker / diarization | ✅ | ❌ not ported |
 | Voice cloning | ✅ (F5, CosyVoice, …) | ❌ not ported |
@@ -49,7 +49,7 @@ app. This file records what was ported in v2 and what was left out.
 | CLI / WebUI | CLI + desktop + Gradio WebUI | REST API + single-page WebUI |
 | Proxy | ✅ | ✅ downloads only |
 | Glossary | ✅ | ✅ LLM prompts |
-| LLM correction | ✅ | ✅ OpenAI and Claude |
+| LLM correction | ✅ | ✅ every service with a key |
 | Listen voice preview | ✅ | ✅ |
 | History / recent downloads | ✅ | ✅ (persistent `history.json`, SRT + MP4 downloads) |
 
@@ -57,8 +57,8 @@ app. This file records what was ported in v2 and what was left out.
 
 - **Dozens of third-party channels** (Baidu, Azure, Tencent, Gemini TTS, ElevenLabs,
   Qwen, …) — each needs its own account/API and schema. The generic
-  *OpenAI-compatible* setting covers OpenAI, OpenRouter, Gemini's compat endpoint,
-  Ollama and most LLM providers.
+  *OpenAI-compatible* setting covers
+  Ollama and most other LLM providers.
 - **Voice cloning / heavy local models** (F5-TTS, CosyVoice, GPT-SoVITS, UVR,
   denoise ONNX, pyannote diarization): they are multi-GB model stacks that would
   defeat the small OMV Docker image (currently ~1 GB + Whisper cache).

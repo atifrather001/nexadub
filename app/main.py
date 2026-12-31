@@ -17,7 +17,7 @@ from .config import Config
 from .history import History
 from .jobs import JobManager
 from .pipeline import DubbingPipeline
-from . import tts as tts_module
+from . import services, tts as tts_module
 
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static"
@@ -102,6 +102,7 @@ async def start_dub(request: Request) -> dict:
                 llm_model=(data.get("openai_model") or "").strip() or None,
                 anthropic_api_key=(data.get("anthropic_api_key") or "").strip() or None,
                 anthropic_model=(data.get("anthropic_model") or "").strip() or None,
+                services=services.merge(pipeline.cfg.services, data.get("services")),
                 mode=data.get("mode") or None,
                 subtitle_mode=data.get("subtitle_mode") or None,
                 glossary=data.get("glossary"),

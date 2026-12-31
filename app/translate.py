@@ -1,7 +1,8 @@
 """Translation into Urdu.
 
 Backends:
-  * ``openai`` / ``claude`` — a language model (best quality; needs a key).
+  * ``openai``, ``claude`` and the services in services.py — a language model
+                  (best quality; needs a key).
   * ``google``  — free Google Translate via the public ``gtx`` endpoint, batched
                   and throttled to stay within rate limits.
 """
@@ -19,9 +20,9 @@ from typing import Callable, List, Optional
 import httpx
 
 from . import llm
+from .services import KEYED_BACKENDS as LLM_BACKENDS, SERVICES
 
 Progress = Optional[Callable[[float, str], None]]
-LLM_BACKENDS = ("openai", "claude")
 
 _REPLY_FORMAT = (
     "Reply with exactly one line per segment: <number>|<the first two or three words of "
@@ -325,8 +326,8 @@ def _gtx_retry(fn, attempts: int = 5):
                 if status == 429:
                     raise RuntimeError(
                         "Google Translate is rate-limiting this connection (HTTP 429). "
-                        "Wait a few minutes and try again, or switch Translation to the "
-                        "OpenAI or Claude (better quality)."
+                        "Wait a few minutes and try again, or switch Translation to "
+                        "a service with an API key (better quality)."
                     ) from exc
                 raise
             if status == 429:
@@ -396,6 +397,8 @@ def settings_key(cfg, backend: str, title: str = "") -> str:
         parts += [cfg.openai_base_url.rstrip("/"), cfg.openai_model]
     elif backend == "claude":
         parts += [cfg.anthropic_model]
+    elif backend in SERVICES:
+        parts += [cfg.services[backend].base_url, cfg.services[backend].model]
     elif backend == "ollama":
         parts += [cfg.ollama_base_url.rstrip("/"), cfg.ollama_model]
     if backend in LLM_BACKENDS:

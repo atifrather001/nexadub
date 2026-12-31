@@ -11,6 +11,8 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from app import services
+
 
 def _app_dir() -> Path:
     """Return the platform-appropriate application support directory."""
@@ -60,7 +62,7 @@ class DesktopConfig:
     source_language: str = field(default_factory=lambda: os.environ.get("SOURCE_LANGUAGE", ""))
 
     # --- translation -------------------------------------------------------
-    # "auto" -> OpenAI or Claude if there is a key, else Ollama if running, else Google
+    # "auto" -> the first service with an API key, else Ollama if running, else Google
     translation_backend: str = field(
         default_factory=lambda: os.environ.get("TRANSLATION_BACKEND", "auto")
     )
@@ -71,6 +73,8 @@ class DesktopConfig:
     openai_model: str = field(default_factory=lambda: os.environ.get("OPENAI_MODEL", "gpt-6.2-sol"))
     anthropic_api_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
     anthropic_model: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-6"))
+    # DeepSeek, Qwen, Gemini and OpenRouter: DEEPSEEK_API_KEY, DEEPSEEK_MODEL and so on.
+    services: dict = field(default_factory=services.from_env)
     ollama_base_url: str = field(
         default_factory=lambda: os.environ.get("OLLAMA_BASE_URL", "http://localhost:11434")
     )
@@ -94,19 +98,15 @@ class DesktopConfig:
     )
 
     def resolved_backend(self) -> str:
-        if self.translation_backend == "auto":
-            if self.openai_api_key:
-                return "openai"
-            if self.anthropic_api_key:
-                return "claude"
+        if self.translation_backend == "auto" and (backend := services.first_with_key(self)):
+            return backend
         if self.translation_backend == "auto" or self.missing_key():
             return "ollama" if _ollama_available(self.ollama_base_url) else "google"
         return self.translation_backend
 
     def missing_key(self) -> bool:
         """True when the chosen translation needs an API key that isn't there."""
-        key = {"openai": self.openai_api_key, "claude": self.anthropic_api_key}
-        return not key.get(self.translation_backend, "not needed")
+        return services.missing_key(self)
 
     def resolved_whisper_backend(self) -> str:
         if self.whisper_backend == "auto":

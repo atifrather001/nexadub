@@ -10,6 +10,8 @@ import os
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from . import services
+
 
 def _int(name: str, default: int) -> int:
     raw = os.environ.get(name)
@@ -41,7 +43,7 @@ class Config:
     source_language: str = field(default_factory=lambda: os.environ.get("SOURCE_LANGUAGE", ""))
 
     # --- translation ------------------------------------------------------
-    # "auto" -> OpenAI or Claude when there is an API key, otherwise Google.
+    # "auto" -> the first service with an API key, otherwise Google.
     translation_backend: str = field(default_factory=lambda: os.environ.get("TRANSLATION_BACKEND", "auto"))
     openai_api_key: str = field(default_factory=lambda: os.environ.get("OPENAI_API_KEY", ""))
     openai_base_url: str = field(
@@ -50,6 +52,8 @@ class Config:
     openai_model: str = field(default_factory=lambda: os.environ.get("OPENAI_MODEL", "gpt-6.2-sol"))
     anthropic_api_key: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", ""))
     anthropic_model: str = field(default_factory=lambda: os.environ.get("ANTHROPIC_MODEL", "claude-opus-5-6"))
+    # DeepSeek, Qwen, Gemini and OpenRouter: DEEPSEEK_API_KEY, DEEPSEEK_MODEL and so on.
+    services: dict = field(default_factory=services.from_env)
 
     # --- text-to-speech ---------------------------------------------------
     # "edge" (recommended, high-quality neural Urdu voices) or "gtts".
@@ -65,7 +69,7 @@ class Config:
     subtitle_mode: str = field(default_factory=lambda: os.environ.get("SUBTITLE_MODE", "none"))
     # "source term => Urdu spelling" lines, passed to the LLM translation prompt.
     glossary: str = field(default_factory=lambda: os.environ.get("GLOSSARY", ""))
-    # Extra pass that checks the Urdu against the original (OpenAI and Claude only).
+    # Extra pass that checks the Urdu against the original (language models with a key only).
     llm_correct: bool = field(
         default_factory=lambda: os.environ.get("LLM_CORRECT", "").lower() in ("1", "true", "yes")
     )
@@ -94,15 +98,14 @@ class Config:
 
     def resolved_backend(self) -> str:
         if self.translation_backend == "auto":
-            return "openai" if self.openai_api_key else "claude" if self.anthropic_api_key else "google"
+            return services.first_with_key(self) or "google"
         if self.missing_key():
             return "google"
         return self.translation_backend
 
     def missing_key(self) -> bool:
         """True when the chosen translation needs an API key that isn't there."""
-        key = {"openai": self.openai_api_key, "claude": self.anthropic_api_key}
-        return not key.get(self.translation_backend, "not needed")
+        return services.missing_key(self)
 
     def resolved_whisper_backend(self) -> str:
         if self.transcribe_backend == "auto":
