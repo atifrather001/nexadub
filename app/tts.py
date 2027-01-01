@@ -37,6 +37,14 @@ _SAY = [
     (r"متعہ", "موتا"),  # mut'ah: "mata alaihis salam", because عہ is read as an abbreviation
     (r"السلام علیکم", "السلامو علیکم"),  # "assalam"
     (r"وعلیکم السلام", "وعلیکم سلام"),  # "walaikum aslam"
+    # Rahmatullah: "rahmat o Allah"
+    (r"(و ?)?رحمۃ اللہ(?= (?:و ?برکات|علیہ))|(و ?)رحمت اللہ(?= و ?برکات)|رحمت اللہ(?= علیہ)",
+     lambda m: ("و" if m.group(1) or m.group(2) else "") + "رحمتولاہی"),
+    (r"(و ?)?رحمۃ اللہ|(و ?)رحمت اللہ(?=[۔،!.]|$)",
+     lambda m: ("و" if m.group(1) or m.group(2) else "") + "رحمتو لاہ"),
+    (r"ان ?شا ?ء? ?اللہ", "انشااللہ"),  # in sha Allah: "unsha o Allah"
+    (r"ما ?شا ?ء? ?اللہ", "ماشااللہ"),
+    (r"سبحان اللہ", "سبحاناللہ"),
     (r"علیہ السلام", "علیہ سلام"),  # "alaihi aslam"
     (r"صلی اللہ(?= علیہ)", "صلاللاہو"),  # "sala ola"
     (r"سنت", "صنت"),  # sunnat: "sant"
@@ -57,7 +65,7 @@ _MARKED, _SAY = _whole_words(_MARKED), _whole_words(_SAY)
 
 def spoken(text: str) -> str:
     """Spell a line so that the Urdu voices say it right."""
-    text = text.replace("ۂ", "ہ")
+    text = text.replace("ۂ", "ہ").replace("الله", "اللہ").replace("ة", "ۃ")
     for pattern, replacement in _MARKED:
         text = pattern.sub(replacement, text)
     # They stumble over vowel marks: سنّت comes out as "sanut". The zer that links two words
