@@ -28,22 +28,42 @@ _SYNTH_ATTEMPTS = 3
 
 
 # The Urdu voices guess the vowels, and guess these wrong. The spellings on the right were
-# checked with the Uzma, Asad and Salman voices. Only the voice gets them, not the subtitles.
+# checked with the Uzma and Asad voices. Only the voice gets them, not the subtitles.
+_MARKED = [  # told apart by their vowel mark, so replaced before the marks are dropped
+    (r"اُس(ے|ی)?", r"اوس\1"),  # us: "is"
+    (r"رِنگ", "رینگ"),  # ring: "rang"
+]
 _SAY = [
-    (r"ابی(?= (?!بن |ابن )\w)", "أبی"),  # Abi Talib was read as "Ibbi"; Ubayy bin Ka'b is another name
+    (r"متعہ", "موتا"),  # mut'ah: "mata alaihis salam", because عہ is read as an abbreviation
+    (r"السلام علیکم", "السلامو علیکم"),  # "assalam"
+    (r"وعلیکم السلام", "وعلیکم سلام"),  # "walaikum aslam"
+    (r"علیہ السلام", "علیہ سلام"),  # "alaihi aslam"
+    (r"صلی اللہ(?= علیہ)", "صلاللاہو"),  # "sala ola"
+    (r"سنت", "صنت"),  # sunnat: "sant"
+    (r"(?<=بن )خطاب", "خط طاب"),  # Khattab: "Khitab"
+    (r"ابی(?= (?!بن |ابن )\w)", "أبی"),  # Abi Talib: "Ibbi"; Ubayy bin Ka'b is another name
     (r"(?<=غزوہ )احد|(?<=جنگ )احد|(?<=بدر اور )احد", "اوحد"),  # Uhud: "Ahad"
-    (r"آلِ|آل(?= (?:عمران|محمد|رسول|نبی|ابراہیم)\b)", "آلے"),  # Aal-e Imran: "Al-Imran"
+    (r"آل(?= (?:عمران|محمد|رسول|نبی|ابراہیم)\b)", "آلے"),  # Aal-e Imran: "Al-Imran"
     (r"عمرو", "امرو"),  # Amr: "Umro"
 ]
-_SAY = [(re.compile(rf"(?<!\w)(?:{pattern})(?!\w)"), spoken) for pattern, spoken in _SAY]
+
+
+def _whole_words(rules):
+    return [(re.compile(rf"(?<!\w)(?:{pattern})(?![\w\u064b-\u0652])"), spoken) for pattern, spoken in rules]
+
+
+_MARKED, _SAY = _whole_words(_MARKED), _whole_words(_SAY)
 
 
 def spoken(text: str) -> str:
     """Spell a line so that the Urdu voices say it right."""
-    # They stumble over vowel marks: سنّت comes out as "sanut" and نبیِ as "niba". The
-    # exception is the zer that links two words, as in اہلِ بیت.
-    text = re.sub(r"[\u064c\u064e\u064f\u0651\u0652]", "", text)
-    text = re.sub(r"\u0650(?=\w)|(?<=ی)\u0650", "", text).replace("ۂ", "ہ")
+    text = text.replace("ۂ", "ہ")
+    for pattern, replacement in _MARKED:
+        text = pattern.sub(replacement, text)
+    # They stumble over vowel marks: سنّت comes out as "sanut". The zer that links two words
+    # is mostly read as "n", so قرآنِ کریم became "karin karim". It is right in these four.
+    text = re.sub(r"(?<!\w)(اہل|براہ|زیر|قابل)\u0650(?!\w)", "\\1\0", text)
+    text = re.sub(r"[\u064c\u064e-\u0652]", "", text).replace("\0", "\u0650")
     for pattern, replacement in _SAY:
         text = pattern.sub(replacement, text)
     return text
